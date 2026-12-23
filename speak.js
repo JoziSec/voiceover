@@ -4,9 +4,9 @@ importScripts("eng/ort.webgpu.min.js");
 var module={exports:{}},exports=module.exports;
 importScripts("eng/phonemizer.js");
 {
-const phonemize=module.exports.phonemize||exports.phonemize,VOCAB={";":1,":":2,",":3,".":4,"!":5,"?":6,"—":9,"…":10,"\"":11,"(":12,")":13,"“":14,"”":15," ":16,"̃":17,"ʣ":18,"ʥ":19,"ʦ":20,"ʨ":21,"ᵝ":22,"ꭧ":23,"A":24,"I":25,"O":31,"Q":33,"S":35,"T":36,"W":39,"Y":41,"ᵊ":42,"a":43,"b":44,"c":45,"d":46,"e":47,"f":48,"h":50,"i":51,"j":52,"k":53,"l":54,"m":55,"n":56,"o":57,"p":58,"q":59,"r":60,"s":61,"t":62,"u":63,"v":64,"w":65,"x":66,"y":67,"z":68,"ɑ":69,"ɐ":70,"ɒ":71,"æ":72,"β":75,"ɔ":76,"ɕ":77,"ç":78,"ɖ":80,"ð":81,"ʤ":82,"ə":83,"ɚ":85,"ɛ":86,"ɜ":87,"ɟ":90,"ɡ":92,"ɥ":99,"ɨ":101,"ɪ":102,"ʝ":103,"ɯ":110,"ɰ":111,"ŋ":112,"ɳ":113,"ɲ":114,"ɴ":115,"ø":116,"ɸ":118,"θ":119,"œ":120,"ɹ":123,"ɾ":125,"ɻ":126,"ʁ":128,"ɽ":129,"ʂ":130,"ʃ":131,"ʈ":132,"ʧ":133,"ʊ":135,"ʋ":136,"ʌ":138,"ɣ":139,"ɤ":140,"χ":142,"ʎ":143,"ʒ":147,"ʔ":148,"ˈ":156,"ˌ":157,"ː":158,"ʰ":162,"ʲ":164,"↓":169,"→":171,"↗":172,"↘":173,"ᵻ":177},RATE=24000,VOICES={Heart:"heart",Bella:"bella",Grace:"grace",Ruby:"ruby",Nicole:"nicole",Michael:"michael",James:"james",Puck:"puck"};
+const phonemize=module.exports.phonemize||exports.phonemize,VOCAB={";":1,":":2,",":3,".":4,"!":5,"?":6,"—":9,"…":10,"\"":11,"(":12,")":13,"“":14,"”":15," ":16,"̃":17,"ʣ":18,"ʥ":19,"ʦ":20,"ʨ":21,"ᵝ":22,"ꭧ":23,"A":24,"I":25,"O":31,"Q":33,"S":35,"T":36,"W":39,"Y":41,"ᵊ":42,"a":43,"b":44,"c":45,"d":46,"e":47,"f":48,"h":50,"i":51,"j":52,"k":53,"l":54,"m":55,"n":56,"o":57,"p":58,"q":59,"r":60,"s":61,"t":62,"u":63,"v":64,"w":65,"x":66,"y":67,"z":68,"ɑ":69,"ɐ":70,"ɒ":71,"æ":72,"β":75,"ɔ":76,"ɕ":77,"ç":78,"ɖ":80,"ð":81,"ʤ":82,"ə":83,"ɚ":85,"ɛ":86,"ɜ":87,"ɟ":90,"ɡ":92,"ɥ":99,"ɨ":101,"ɪ":102,"ʝ":103,"ɯ":110,"ɰ":111,"ŋ":112,"ɳ":113,"ɲ":114,"ɴ":115,"ø":116,"ɸ":118,"θ":119,"œ":120,"ɹ":123,"ɾ":125,"ɻ":126,"ʁ":128,"ɽ":129,"ʂ":130,"ʃ":131,"ʈ":132,"ʧ":133,"ʊ":135,"ʋ":136,"ʌ":138,"ɣ":139,"ɤ":140,"χ":142,"ʎ":143,"ʒ":147,"ʔ":148,"ˈ":156,"ˌ":157,"ː":158,"ʰ":162,"ʲ":164,"↓":169,"→":171,"↗":172,"↘":173,"ᵻ":177},RATE=24000,VOICES={Maverick:"maverick",Jeet:"jeet",Heart:"heart",Nicole:"nicole",James:"james"};
 let S=null,where="",styles={};
-ort.env.wasm.wasmPaths=new URL("eng/",self.location.href).href;ort.env.wasm.numThreads=self.crossOriginIsolated?Math.min(4,navigator.hardwareConcurrency||1):1;ort.env.logLevel="error";
+ort.env.wasm.wasmPaths=new URL("eng/",self.location.href).href;ort.env.logLevel="error";
 async function grab(url,on){   // kept in the browser after the first time
   let c=null;try{c=await caches.open("voice-light-1");const h=await c.match(url);if(h){const b=await h.arrayBuffer();on(b.byteLength);return b}}catch(e){}
   const r=await fetch(url);if(!r.ok)throw new Error("The voice could not be downloaded. Check your connection and try again.");
@@ -21,13 +21,16 @@ async function load(gpu){
   for(;;){const{done,value}=await rd.read();if(done)break;let v=0;while(v<value.length){while(p===seg[k][1]){k++;p=0}const[o,l,st]=seg[k],m=Math.min(l-p,value.length-v);if(st===1)all.set(value.subarray(v,v+m),o+p);else for(let x=0,y=o+p*4;x<m;x++,y+=4)all[y]=value[v+x];p+=m;v+=m;n+=m}}
   if(n!==seg.reduce((a,b)=>a+b[1],0))throw new Error("The voice download is incomplete. Try again.");
   ort.env.wasm.wasmBinary=await new Response(new Blob([await grab("eng/ort.bin",()=>{})]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
-  for(const k in VOICES)styles[k]=new Float32Array(await grab(`model/${VOICES[k]}.bin`,()=>{}));
+  // A voice that is new in this version and can't be fetched right now (no internet) must not stop the others.
+  for(const k in VOICES)await style(k).catch(()=>{});if(!Object.keys(styles).length)throw new Error("The voice could not be downloaded. Check your connection and try again.");
+  caches.open("voice-light-1").then(async c=>{for(const n of["bella","grace","ruby","michael","puck"])await c.delete(`model/${n}.bin`)}).catch(()=>{});
   postMessage({type:"starting"});
   if(gpu&&navigator.gpu){try{if(await navigator.gpu.requestAdapter()){S=await ort.InferenceSession.create(all,{executionProviders:["webgpu"]});where="graphics card";if(await sane())return}}catch(e){}
     try{await S?.release()}catch(e){}S=null}   // wrong or unsupported: use the processor, which always gives the right sound
   S=await ort.InferenceSession.create(all,{executionProviders:["wasm"]});where="processor"}
+const style=async k=>styles[k]||=new Float32Array(await grab(`model/${VOICES[k]}.bin`,()=>{}));
 const ids=p=>[...p].map(c=>VOCAB[c]).filter(v=>v!==undefined);
-async function run(tok,voice,speed){const st=styles[voice].slice(Math.min(tok.length,509)*256,Math.min(tok.length,509)*256+256);
+async function run(tok,voice,speed){const st=(await style(voice)).slice(Math.min(tok.length,509)*256,Math.min(tok.length,509)*256+256);
   const r=await S.run({tokens:new ort.Tensor("int64",BigInt64Array.from([0,...tok,0].map(BigInt)),[1,tok.length+2]),style:new ort.Tensor("float32",st,[1,256]),speed:new ort.Tensor("float32",new Float32Array([speed]),[1])});
   const o=r[S.outputNames[0]],a=new Float32Array(await o.getData());for(const k in r)r[k].dispose?.();return a}
 // Some graphics cards get the maths wrong. Say a known phrase and compare it with the right answer.
@@ -35,20 +38,26 @@ async function sane(){const a=await run(ids(CHECK.p),"Heart",1);if(a.length!==CH
 const env=a=>{const n=Math.floor(a.length/600),o=[];for(let i=0;i<n;i++){let s=0;for(let j=0;j<600;j++)s+=a[i*600+j]**2;o.push(Math.sqrt(s/600))}return o};
 // Text to sounds, keeping the punctuation: it decides where the voice pauses and rises.
 const PUNCT=/(\s*[;:,.!?\u2014\u2026"\u201c\u201d()]+\s*)+/g;
-async function sounds(t){t=t.replace(/[\u2018\u2019]/g,"'").replace(/\s+/g," ").trim();let out="",at=0;
+// Jeet's accent: the same words with the sounds of Indian English. An r is tapped only before a vowel, and "to" is said in full.
+const INDIAN=[["tʃ","ʧ"],["dʒ","ʤ"],["oʊ","oː"],["eɪ","eː"],["ɾ","ʈ"],["ɚ","əɹ"],["ɜːɹ","ɜː"],["ɜː","ɜːɹ"],[/ɹ(?=[aeiouæɑɐəɛɜɪʊʌɔᵻˈˌ])/g,"ɾ"],["ʌ","ə"],["ɐ","ə"],["ᵻ","ɪ"],["ɑː","aː"],["æ","ɛː"],["t","ʈ"],["d","ɖ"],["θ","tʰ"],["ð","d"],["v","ʋ"],["w","ʋ"],[/(^|\s)ʈə(?=\s)/g,"$1ʈuː"],[/([^\s]{3})ə(?=[\s.,;:!?]|$)/g,"$1aː"],["ɔː","oː"],["ʊɹ","oːɹ"],["ʊɾ","oːɾ"]];
+async function sounds(t,voice){t=t.replace(/[\u2018\u2019]/g,"'").replace(/\s+/g," ").trim();let out="",at=0;
   const say=async s=>s.trim()?(await phonemize(s,"en-us")).join(" "):"";
   for(const m of t.matchAll(PUNCT)){if(/^[.,:]$/.test(m[0])&&/\d/.test(t[m.index-1]||"")&&/\d/.test(t[m.index+1]||""))continue;out+=await say(t.slice(at,m.index))+m[0];at=m.index+m[0].length}
-  return[...(out+await say(t.slice(at)))].filter(c=>c in VOCAB).join("").trim()}
+  out+=await say(t.slice(at));if(voice==="Jeet")for(const[a,b]of INDIAN)out=out.replaceAll(a,b);
+  return[...out].filter(c=>c in VOCAB).join("").trim()}
 function cut(p){const o=[];while(p.length>380){let i=-1;for(const c of[". ","! ","? ","; ",", "," "]){i=p.lastIndexOf(c,380);if(i>120)break}if(i<1)i=380;o.push(p.slice(0,i+1).trim());p=p.slice(i+1).trim()}if(p)o.push(p);return o}
 async function speak({text,voice,speed}){const bits=[];   // "[0.5]" in the text is a half-second pause
   const seg=text.split(/\[(\d+(?:\.\d+)?)\s*s?\]/);
-  for(let i=0;i<seg.length;i++){if(i%2){bits.push(new Float32Array(Math.round(Math.min(30,+seg[i])*RATE)));continue}for(const p of cut(await sounds(seg[i])))if(ids(p).length)bits.push(trim(await run(ids(p),voice,speed)))}
+  for(let i=0;i<seg.length;i++){if(i%2){bits.push(new Float32Array(Math.round(Math.min(30,+seg[i])*RATE)));continue}for(const p of cut(await sounds(seg[i],voice)))if(ids(p).length){const k=DEEP[voice]||1,a=trim(await run(ids(p),voice,speed/k));bits.push(k===1?a:lower(a,k))}}
   let n=0;for(const b of bits)n+=b.length;const a=new Float32Array(n);n=0;for(const b of bits){a.set(b,n);n+=b.length}return a}
+// A deeper voice without strain: spoken a little faster, then played slower, so the words keep their pace and the whole voice sounds bigger.
+const DEEP={Maverick:.94};
+function lower(a,k){const n=Math.floor(a.length/k),o=new Float32Array(n),W=16;for(let i=0;i<n;i++){const x=i*k,c=Math.floor(x);let s=0;for(let j=c-W+1;j<=c+W;j++){if(j<0||j>=a.length)continue;const d=x-j;s+=a[j]*(d===0?1:Math.sin(Math.PI*d)/(Math.PI*d)*(.5+.5*Math.cos(Math.PI*d/W)))}o[i]=s}return o}
 function trim(a){let s=0,e=a.length;while(s<e&&Math.abs(a[s])<.004)s++;while(e>s&&Math.abs(a[e-1])<.004)e--;s=Math.max(0,s-480);e=Math.min(a.length,e+1200);const o=a.slice(s,e);for(let i=0;i<240&&i<o.length;i++){o[i]*=i/240;o[o.length-1-i]*=i/240}return o}
 let q=Promise.resolve();
 onmessage=({data:m})=>{q=q.then(async()=>{try{
-  if(m.type==="load"){try{await load(m.gpu!==false)}catch(e){if(/incomplete|decod|decompress|gzip|deflate/i.test(e?.message))await caches.delete("voice-light-1").catch(()=>{});throw e}   // damaged files are not used again
-    postMessage({type:"ready",where})}
+  if(m.type==="load"){ort.env.wasm.numThreads=self.crossOriginIsolated?Math.max(1,Math.min(m.cores||1,navigator.hardwareConcurrency||1)):1;try{await load(m.gpu!==false)}catch(e){if(/incomplete|decod|decompress|gzip|deflate/i.test(e?.message))await caches.delete("voice-light-1").catch(()=>{});throw e}   // damaged files are not used again
+    postMessage({type:"ready",where,cores:ort.env.wasm.numThreads})}
   else if(m.type==="sounds")postMessage({type:"sounds",id:m.id,p:await sounds(m.text)});
   else{const t=performance.now(),a=await speak(m);postMessage({type:"audio",id:m.id,a,ms:performance.now()-t},[a.buffer])}
 }catch(e){postMessage({type:"error",id:m.id,m:String(e?.message||e)})}})};
