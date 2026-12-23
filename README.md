@@ -1,4 +1,4 @@
-# JoziSec Voiceover (test version)
+# JoziSec Voiceover
 
 Natural AI voices for your videos and words, running in your own browser. Free, no account, nothing you type, record or open is uploaded.
 
@@ -15,7 +15,7 @@ Get the voices first. The app can't speak without them.
 - **Computer:** Studio voices, one download of 920 MB. Needs Chrome or Edge and a graphics card.
 - **Phone:** Light voices, about 75 MB, lower quality.
 
-After that it works without internet.
+After that it works without internet. Click **Install app** on the home page to open it like a normal app.
 
 ## What it connects to
 
@@ -33,5 +33,7 @@ Only this site, and the official model pages on Hugging Face to download the voi
 | Transformers.js, Whisper tiny | Apache-2.0 |
 | Mediabunny | MPL-2.0 |
 | Orbitron, Exo 2, Share Tech Mono fonts | OFL |
+
+Licence texts are in `source/licenses`. Source for the GPL parts: [ffmpeg.wasm](https://github.com/ffmpegwasm/ffmpeg.wasm) and [phonemizer.js](https://github.com/xenova/phonemizer.js).
 
 JoziSec Voiceover itself is GPL-3.0, see `LICENSE`.

@@ -2,7 +2,7 @@
 """Builds the website: Studio voices on computers, Light voices on phones, works offline. Output: site/"""
 import shutil,os,re,json,glob
 R="./voiceover/";S=R+"site/";shutil.rmtree(S,ignore_errors=True);shutil.copytree(R+"app",S)
-h=open(S+"index.html").read();V=re.search(r"v(\d+\.\d+\.\d+) test version",h)[1]
+h=open(S+"index.html").read();V=re.search(r"Voiceover v(\d+\.\d+\.\d+)\.",h)[1]
 os.makedirs(S+"icons");ICONS="./icons/out/voiceover/"
 for a in("icon-192","icon-512","maskable-512","apple-180","favicon"):shutil.copy(ICONS+{"maskable-512":"icon-maskable-512","apple-180":"icon-apple-180"}.get(a,a)+".png",S+f"icons/{a}.png")
 # Only this site and the official voice pages may be contacted. The browser enforces it.
@@ -11,8 +11,8 @@ head=f'<meta http-equiv="Content-Security-Policy" content="{csp}"><meta name="re
 i=h.index("<style>");h=h[:i]+head+h[i:]
 h=h.replace('<script src="app.js"></script>','<script src="app.js"></script><script src="offline.js"></script>')
 assert not re.search(r"<script>(?!<)",h),"inline script";open(S+"index.html","w").write(h)
-open(S+"offline.js","w").write('"use strict";\nif("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});\n')
+shutil.copy(R+"site-src/offline.js",S)
 shutil.copy(R+"site-src/manifest.webmanifest",S)
-core=sorted(os.path.relpath(f,S) for f in glob.glob(S+"**/*",recursive=True) if os.path.isfile(f) and not re.search(r"/model/|/eng/ort|/eng/phonemizer|/eng/ear/|sample\.mp4|/ui/(heart|bella|grace|ruby|nicole|michael|james|puck)\.mp3|webmanifest$|sw\.js$",f))
+core=sorted(os.path.relpath(f,S) for f in glob.glob(S+"**/*",recursive=True) if os.path.isfile(f) and not re.search(r"/model/(?!voice\.json)|/eng/ort|/eng/phonemizer|/eng/ear/|sample\.mp4|/ui/(heart|bella|grace|ruby|nicole|michael|james|puck)\.mp3|webmanifest$|sw\.js$",f))
 open(S+"sw.js","w").write(open(R+"site-src/sw.js").read().replace("__V__",V).replace("__CORE__",json.dumps(["./"]+core)))
 print("v"+V,len(core),"core files",sum(os.path.getsize(S+c) for c in core)//1000000,"MB; site",sum(os.path.getsize(f) for f in glob.glob(S+"**/*",recursive=True) if os.path.isfile(f))//1000000,"MB; biggest",max((os.path.getsize(f)//1000000,os.path.relpath(f,S)) for f in glob.glob(S+"**/*",recursive=True) if os.path.isfile(f)))
