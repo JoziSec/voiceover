@@ -10,7 +10,7 @@
     for (let i = 0; i < cols; i++) {
       if (i % 2) continue;  // every other column: sparser, calmer
       const ch = glyphs[(Math.random() * glyphs.length) | 0], y = drops[i] * fs, r = Math.random();
-      x.fillStyle = r < .03 ? "#e7ecff" : r < .05 ? "#ff4fd8" : i % 3 ? "#36e2ff" : "#6f8dff";
+      x.fillStyle = r < .03 ? "#f2e7ff" : r < .05 ? "#ff4fd8" : i % 3 ? "#ff69ed" : "#c999ff";
       x.fillText(ch, i * fs, y);
       if (y > h && Math.random() > .975) drops[i] = 0; else drops[i] += 1;
     }
