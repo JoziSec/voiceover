@@ -53,13 +53,21 @@ let busy=null,slow=0,useGpu=false,jobs=0;
 const badge=on=>{$("chipt").textContent=(on?"OFFLINE \u00b7 ":"")+"ON THIS DEVICE";$("first").hidden=on};badge(mem("voices")==="1");
 const note=(t,s,p)=>{$("vt").textContent=t;$("vs").textContent=s;$("vp").hidden=p===undefined;if(p!==undefined)$("vp").value=p};
 const heard=async({data:m})=>{
-  if(m.type==="progress")note(STUDIO?"Getting the Studio voices":"Getting the Light voices",`${Math.round(m.v*m.mb)} of ${Math.round(m.mb)} MB`,m.v);
+  if(m.type==="progress")saved?note("Starting the Light voices","Already on this device",m.v):note(STUDIO?"Getting the Studio voices":"Getting the Light voices",`${Math.round(m.v*m.mb)} of ${Math.round(m.mb)} MB`,m.v);
   else if(m.type==="starting"){note(STUDIO?"Starting the Studio voices":"Starting the Light voices","This can take a minute. Keep this page open.");if(!STUDIO&&useGpu&&navigator.gpu)slow=setTimeout(()=>{useGpu=false;begin()},60000)}
-  else if(m.type==="ready"){clearTimeout(slow);ready=true;document.body.classList.add("ai");bar();mem("voices","1");document.body.dataset.voice=m.where;badge(true);if(file)changed();draftState()}
+  else if(m.type==="ready"){clearTimeout(slow);ready=true;document.body.classList.add("ai");bar();mem("voices","1");mem("vo:tries","0");document.body.dataset.voice=m.where;badge(true);if(file)changed();draftState()}
   else if(m.type==="audio"){const j=busy;if(j?.id!==m.id)return;if(j.tts){busy=null;j.tts(m.a);if(file)pump();return}if(m.a.length<100)fails.set(j.key,"There is nothing to say here.");else{const p=await polish(m.a,SR);keep(j.key,p);box("put","a:"+j.key,Int16Array.from(p,v=>clamp(v,-1,1)*32767))}busy=null;$("job1").textContent="";changed()}
   else if(m.type==="error"){if(busy&&busy.id===m.id&&busy.tts){const j=busy;busy=null;j.no(new Error(m.m))}else if(busy&&busy.id===m.id){fails.set(busy.key,"This line could not be spoken. Try changing the words.");busy=null;$("job1").textContent="";changed()}else if(m.id===undefined){clearTimeout(slow);note("The voices could not start",m.m);$("get").hidden=false;$("get").textContent="Try again"}}};
 function begin(){W?.terminate();if(busy?.tts)busy.no(new Error("restart"));busy=null;W=STUDIO?new Studio():new Worker("speak.js");W.onmessage=heard;W.onerror=e=>note("The voices could not start",e.message||"Reload the page to try again.");W.postMessage({type:"load",gpu:useGpu})}
-const getVoices=()=>{$("get").hidden=true;setTimeout(()=>draftState());note(STUDIO?"Getting the Studio voices":"Getting the Light voices","Starting",0);begin()};$("get").onclick=getVoices;
+const getVoices=()=>{$("get").hidden=true;setTimeout(()=>draftState());navigator.storage?.persist?.().catch(()=>{});note(saved?"Starting the Light voices":STUDIO?"Getting the Studio voices":"Getting the Light voices",saved?"Already on this device":"Starting",0);begin()};$("get").onclick=()=>{mem("vo:tries","0");getVoices()};
+// Voices that are already on this device start by themselves. A phone only does this when every file is still there, so it never uses mobile data
+// without asking, and not after two starts in a row that never finished (a phone short of memory closes the page).
+let saved=false;
+const onDevice=async()=>{try{const c=await caches.open("voice-light-1"),n=(await(await fetch("model/voice.json")).json()).parts,u=["eng/ort.bin",...VOICES.map(v=>`model/${v[0].toLowerCase()}.bin`)];for(let i=0;i<n;i++)u.push(`model/light-${String(i).padStart(2,"0")}.bin`);for(const x of u)if(!await c.match(x))return false;return true}catch(e){return false}};
+async function wake(){if(ready||W||mem("voices")!=="1")return;if(STUDIO)return getVoices();
+  if(!await onDevice()){badge(false);if(!W)note("Get the Light voices again","Your browser removed the saved voices, which it can do when storage is low. About 75 MB.");return}
+  if(ready||W)return;saved=true;const n=+mem("vo:tries")||0;if(n>1){note("Start the Light voices","They are saved on this device. No download needed.");$("get").textContent="Start voices";return}
+  mem("vo:tries",String(n+1));getVoices()}
 const SIZE=STUDIO?920:75;note(STUDIO?"Start here: get the Studio voices":"Start here: get the Light voices",STUDIO?"The app can't speak until you do this. It is one download of 920 MB, and after that it works without internet.":`The app can't speak until you do this. About ${SIZE} MB, once. `+(PHONE?"Your phone uses the Light voices. For Studio quality, open JoziSec Voiceover on a computer.":"This preview uses the Light voices. The computer version has Studio quality."));$("get").textContent=STUDIO?"Get Studio voices":"Get Light voices";document.body.classList.add(STUDIO?"studio":"light");
 if(PHONE)document.body.classList.add("ph");
 function keep(k,p){bufs.delete(k);bufs.set(k,p);if(bufs.size>250)bufs.delete(bufs.keys().next().value)}
@@ -92,7 +100,7 @@ function grid(){for(const p of document.querySelectorAll(".voices"))p.replaceChi
     const x=btn("\u00d7",()=>{if(x.dataset.sure!=="1"){x.dataset.sure="1";x.textContent="Delete?";x.style.cssText="width:auto;padding:0 10px;border-radius:15px;font-size:13px";setTimeout(()=>grid(),4000);return}MINE=MINE.filter(m=>m.n!==n);delete Studio.mine[n];VOICES.splice(VOICES.findIndex(v=>v[0]===n),1);keepMine();if(voice===n){voice=VOICES[0][0];mem("vo:voice",voice)}grid();if(file)changed()},{className:"ghost vx",title:"Delete this voice"});x.setAttribute("aria-label",`Delete the voice ${n}`);return el("div",{className:"vw"},b,x)}),...(STUDIO?[btn("+ Clone a voice",()=>openClone(),{className:"ghost cv"})]:[]));chips()}
 const chips=()=>{document.querySelectorAll(".vc").forEach(b=>b.setAttribute("aria-pressed",b.dataset.v===voice));document.querySelectorAll(".cur").forEach(c=>c.textContent=voice)};voice=NEWNAME[voice.toLowerCase()]||voice;if(!VOICES.some(v=>v[0]===voice))voice=VOICES[0][0];grid();
 
-if(!PHONE&&mem("voices")==="1")setTimeout(()=>{if(!W)getVoices()},300);
+setTimeout(wake,300);
 
 // ---- open a video ----
 $("pick").onclick=$("other").onclick=()=>$("file").click();$("file").onchange=e=>{const f=e.target.files[0];e.target.value="";if(f)open(f)};
@@ -103,7 +111,7 @@ async function open(f){if(view!=="narrate")go("narrate");pause();const my=++scan
   file=f;dur=V.duration;cuts=[];sel=-1;past=[];caret=null;recs.clear();fails.clear();let d={};try{d=JSON.parse(mem(slot())||"{}")}catch(e){}text=S.value=d.text||"";$("duck").value=d.duck??20;$("orig").value=d.orig??100;$("cutd").value=d.cutd??.3;levels();
   for(const l of parse(text))if(l.rec){const p=await box("get",slot()+":"+l.rec);if(p)recs.set(l.rec,p)}
   $("view").style.setProperty("--ar",V.videoWidth/V.videoHeight);$("drop").hidden=true;$("ed").hidden=$("other").hidden=false;bar();$("job1").textContent="";scrollTo(0,0);
-  if(!ready&&!W&&!PHONE&&mem("voices")==="1")getVoices();changed();film(url,my)}
+  wake();changed();film(url,my)}
 // Small pictures along the timeline, and the moments where the scene changes.
 async function film(url,my){const v=document.createElement("video");v.muted=true;v.playsInline=true;v.preload="auto";v.src=url;await new Promise(r=>{v.onloadeddata=r;setTimeout(r,8000)});
   const N=Math.round(clamp(dur*4,24,PHONE?72:240)),st=dur/N,w=32,h=32,c=el("canvas",{width:w,height:h}),x=c.getContext("2d",{willReadFrequently:true}),sheet=el("canvas",{width:1600,height:92}),sx=sheet.getContext("2d"),tw=40,nt=40;sheet.style.width="100%";$("fs").replaceChildren(sheet);$("cuts").textContent="Looking for scene changes";
