@@ -269,14 +269,26 @@ A.onplay=()=>pause();
 // ---- the home screen and its tools ----
 let view="home";
 // ---- tones: for everything, for a line, or for the words you select ----
-function putTone(box,k){let v=box.value,a=box.selectionStart,b=box.selectionEnd;const word=k&&TONES[k].word;
-  if(a===b){if(word){while(a>0&&/[\p{L}\p{N}'\u2019-]/u.test(v[a-1]))a--;while(b<v.length&&/[\p{L}\p{N}'\u2019-]/u.test(v[b]))b++}else{while(a>0&&!/[.!?\n)}]/.test(v[a-1]))a--;while(b<v.length&&!/[.!?\n({]/.test(v[b]))b++;if(/[.!?]/.test(v[b]||""))b++}}
-  else{while(a>0&&/[\p{L}\p{N}]/u.test(v[a-1])&&/[\p{L}\p{N}]/u.test(v[a]))a--;while(b<v.length&&/[\p{L}\p{N}]/u.test(v[b-1])&&/[\p{L}\p{N}]/u.test(v[b]))b++}
-  for(const m of v.matchAll(TAG)){const s=m.index,e=s+m[0].length;if(s<b&&e>a||a===b&&a>=s&&a<=e){a=Math.min(a,s);b=Math.max(b,e)}}   // a tone already there is replaced
-  const bits=PLAIN(v.slice(a,b)).split(/(\([^()]*\)|\n)/).map((t,i)=>{if(i%2||!k||!/[\p{L}\p{N}]/u.test(t))return t;const[,l,x,r]=/^(\s*)([\s\S]*?)(\s*)$/.exec(t);return`${l}{${k}: ${x}}${r}`}).join("");
-  if(!/[\p{L}\p{N}]/u.test(bits))return false;v=v.slice(0,a)+bits+v.slice(b);if(box===S)setText(v);else{box.value=v;box.oninput()}box.focus();box.setSelectionRange(a+bits.length,a+bits.length);return true}
-if(STUDIO)for(const t of document.querySelectorAll(".tones")){const box=$(t.dataset.for),all=t.querySelector(".alltone");
-  t.querySelector(".seg").append(...[...Object.entries(TONES).map(([k,o])=>[k,o.label]),["","No tone"]].map(([k,l])=>{const b=btn(l,()=>{if(!putTone(box,k))box.focus()});b.onpointerdown=e=>e.preventDefault();b.dataset.tone=k;return b}));
+const L9=/[\p{L}\p{N}]/u,W9=/[\p{L}\p{N}'\u2019-]/u;let lastTone=null;   // the words that got the last tone, so a second choice changes the same words
+function toneAt(box,word){const v=box.value;let a=box.selectionStart,b=box.selectionEnd;const T=[...v.matchAll(TAG)].map(m=>[m.index,m.index+m[0].length,m[1].toLowerCase()]);
+  if(a===b){if(lastTone&&lastTone.box===box&&lastTone.v===v&&lastTone.at===a)return[lastTone.a,lastTone.b,T];
+    const t=T.find(([s,e])=>a>s&&a<=e)||T.find(([s])=>a===s);if(t)return[t[0],t[1],T];   // in a tone, or right behind it: that one
+    if(!L9.test(v.slice(a).split("\n")[0])){while(a>0&&/[\s.!?,;:"\u201d]/.test(v[a-1]))a--;const t=T.find(([,e])=>a===e);if(t)return[t[0],t[1],T];b=a}   // nothing after the cursor: the words before it
+    if(word){while(a>0&&W9.test(v[a-1]))a--;while(b<v.length&&W9.test(v[b]))b++}else{while(a>0&&!/[.!?\n)}]/.test(v[a-1]))a--;while(b<v.length&&!/[.!?\n({]/.test(v[b]))b++;while(/[.!?]/.test(v[b]||""))b++}}
+  else{while(a>0&&L9.test(v[a-1])&&L9.test(v[a]))a--;while(b<v.length&&L9.test(v[b-1])&&L9.test(v[b]))b++}
+  for(const[s,e]of T)if(s<b&&e>a){a=Math.min(a,s);b=Math.max(b,e)}   // a tone already there is replaced
+  return[a,b,T]}
+// The tone that covers all of these words, or "".
+const toneIn=(box,[a,b,T])=>{const t=T.filter(([s,e])=>s>=a&&e<=b);let x=box.value.slice(a,b);for(const[s,e]of[...t].reverse())x=x.slice(0,s-a)+x.slice(e-a);return t.length&&!L9.test(x.replace(/\([^()]*\)/g,""))&&t.every(q=>q[2]===t[0][2])?t[0][2]:""};
+const STRAY=new RegExp(`\\{\\s*(?:${Object.keys(TONES).join("|")})\\s*(?::\\s*|\\}\\s*)|[{}]`,"gi");
+function putTone(box,k){let v=box.value;const at=toneAt(box,k&&TONES[k].word),[a,b]=at;if(k&&toneIn(box,at)===k)k="";   // the same tone again takes it off
+  const bits=PLAIN(v.slice(a,b)).replace(STRAY,"").split(/(\([^()]*\)|\n)/).map((t,i)=>{if(i%2||!k||!L9.test(t))return t;const[,l,x,r]=/^(\s*)([\s\S]*?)(\s*)$/.exec(t);return`${l}{${k}: ${x}}${r}`}).join("");
+  if(!L9.test(bits))return false;v=v.slice(0,a)+bits+v.slice(b);if(box===S)setText(v);else{box.value=v;box.oninput()}const e=a+bits.length;box.focus();box.setSelectionRange(e,e);lastTone={box,v,at:e,a,b:e};return true}
+if(STUDIO)for(const t of document.querySelectorAll(".tones")){const box=$(t.dataset.for),all=t.querySelector(".alltone"),tip=t.querySelector("span.s"),say=tip.textContent;
+  // The button of the tone at the cursor is lit, so it is clear what is on and what a click will change.
+  const lit=()=>{const k=box.value&&document.activeElement===box?toneIn(box,toneAt(box,false)):"";for(const b of t.querySelectorAll(".seg button"))if(b.dataset.tone)b.setAttribute("aria-pressed",String(b.dataset.tone===k))};
+  t.querySelector(".seg").append(...[...Object.entries(TONES).map(([k,o])=>[k,o.label]),["","Remove tone"]].map(([k,l])=>{const b=btn(l,()=>{const ok=putTone(box,k);if(!ok)box.focus();tip.textContent=ok?say:"Write some words first, then choose a tone";lit()});b.onpointerdown=e=>e.preventDefault();b.dataset.tone=k;return b}));
+  for(const e of["keyup","click","focus","input"])box.addEventListener(e,()=>setTimeout(lit));lit();
   all.append(...[["","No tone"],...Object.entries(TONES).filter(([,o])=>!o.word).map(([k,o])=>[k,o.label])].map(([value,textContent])=>el("option",{value,textContent})));all.value=tone;all.onchange=()=>{tone=all.value;mem("vo:tone",tone);document.querySelectorAll(".alltone").forEach(x=>x.value=tone);if(file)changed()}}
 for(const b of document.querySelectorAll(".hearit"))b.onclick=e=>{e.preventDefault();e.stopPropagation();pause();hearVoice(voice).catch(()=>{})};
 // Refresh: gets the newest version if there is one. Scripts, voices and settings are kept; an open video or finished speech is not.
