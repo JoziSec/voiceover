@@ -1,0 +1,201 @@
+diff --git a/servers/web/src/client.ts b/servers/web/src/client.ts
+index 7c73061..f31cebf 100644
+--- a/servers/web/src/client.ts
++++ b/servers/web/src/client.ts
+@@ -108,6 +108,7 @@ export async function decodeTo44k(bytes: ArrayBuffer, maxSeconds = REFERENCE_AUD
+   return { pcm: out.getChannelData(0).slice(0, len), seconds: decoded.duration };
+ }
+ 
++export const _unused = () => defaultVoicesPcm;
+ /** Each default voice's clip as 44.1 kHz mono (null-free: a clip that fails to decode is left out). */
+ async function defaultVoicesPcm(base: string): Promise<Record<string, Float32Array>> {
+   const voicesBase = new URL('voices/', base).href;
+@@ -130,13 +131,13 @@ export const engine = {
+     initPromise ??= (async () => {
+       if (!('gpu' in navigator) || !navigator.gpu) throw new Error('WebGPU is not available in this browser');
+       const base = opts.base ?? modelsBaseUrl();
+-      const voicesPcm = await defaultVoicesPcm(base);
++      const voicesPcm: Record<string, Float32Array> = {};   // JoziSec: our voices ship as codes with the app
+       const started = Promise.withResolvers<void>();
+       initResolve = started.resolve;
+       initReject = started.reject;
+       const ch = new MessageChannel();
+       codecWorker.postMessage({ type: 'port' }, [ch.port2]);
+-      send({ type: 'init', base, cache: opts.cache ?? true, voicesPcm, codecPort: ch.port1 },
++      send({ type: 'init', aux: new URL('./', import.meta.url).href, base, cache: opts.cache ?? true, voicesPcm, codecPort: ch.port1 },
+         [...Object.values(voicesPcm).map(p => p.buffer), ch.port1]);
+       await started.promise;
+     })().catch(e => {
+diff --git a/servers/web/src/gpu/weights.ts b/servers/web/src/gpu/weights.ts
+index 3835893..be8a7a0 100644
+--- a/servers/web/src/gpu/weights.ts
++++ b/servers/web/src/gpu/weights.ts
+@@ -48,7 +48,17 @@ export interface LoadProgress {
+   fetched: number;
+ }
+ 
+-export const CACHE_NAME = 'zonos3-web-models-v6';
++export const CACHE_NAME = 'jozisec-studio-1';
++
++/** JoziSec: manifests and the SHA-256 of every weight file ship with the app; a downloaded file that differs is refused. */
++let auxUrl = '';
++let sums: Promise<Record<string, string>> | null = null;
++export function setAux(url: string): void { auxUrl = url; }
++async function verified(url: string, buf: ArrayBuffer): Promise<void> {
++  const want = (await (sums ??= fetchJson<Record<string, string>>(auxUrl + 'sums.json')))[url.split('/').slice(-2).join('/')];
++  const got = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', buf)), b => b.toString(16).padStart(2, '0')).join('');
++  if (got !== want) throw new Error('A voice file did not match its fingerprint, so it was not used. Try again.');
++}
+ 
+ /** Deletes stale model caches (older exports, and web-zonos3's `zonos3-models-*`, reuse the same shard URLs) once
+  *  per context. */
+@@ -67,7 +77,7 @@ export function modelsBaseUrl(): string {
+ async function cachedFetch(url: string, onBytes: (n: number, network: boolean) => void, useCache = true): Promise<ArrayBuffer> {
+   if (useCache && typeof caches !== 'undefined') {
+     await (pruned ??= caches.keys()
+-      .then(ks => Promise.all(ks.filter(k => (k.startsWith('zonos3-web-models-') || k.startsWith('zonos3-models-')) && k !== CACHE_NAME).map(k => caches.delete(k))))
++      .then(ks => Promise.all(ks.filter(k => (k.startsWith('jozisec-studio-')) && k !== CACHE_NAME).map(k => caches.delete(k))))
+       .then(() => {}));
+   }
+   const cache = useCache && typeof caches !== 'undefined' ? await caches.open(CACHE_NAME) : null;
+@@ -77,7 +87,7 @@ async function cachedFetch(url: string, onBytes: (n: number, network: boolean) =
+     onBytes(buf.byteLength, false);
+     return buf;
+   }
+-  const res = await fetch(url);
++  const res = await fetch(url).catch(() => { throw new Error('The voices could not be downloaded. Check your internet connection and try again.'); });
+   if (!res.ok || !res.body) throw new Error(`failed to fetch ${url}: ${res.status}`);
+   const len = Number(res.headers.get('content-length') ?? 0);
+   const reader = res.body.getReader();
+@@ -94,10 +104,11 @@ async function cachedFetch(url: string, onBytes: (n: number, network: boolean) =
+   const out = new Uint8Array(got);
+   let o = 0;
+   for (const c of chunks) { out.set(c, o); o += c.byteLength; }
++  await verified(url, out.buffer);
+   // Cache Storage is a best-effort copy: a full quota (or a storage error) must not fail the model load.
+   if (cache) {
+     try {
+-      await cache.put(url, new Response(out.slice().buffer, { headers: { 'content-type': 'application/octet-stream' } }));
++      await cache.put(url, new Response(out.buffer, { headers: { 'content-type': 'application/octet-stream' } }));
+     } catch (e) {
+       console.warn(`zonos3-web: not caching ${url}:`, e);
+     }
+@@ -124,7 +135,7 @@ const manifests = new Map<string, Promise<Manifest>>();
+ function fetchManifest(dir: string, name: string): Promise<Manifest> {
+   let m = manifests.get(dir);
+   if (!m) {
+-    m = fetchJson<Manifest>(dir + 'manifest.json').then(man => {
++    m = fetchJson<Manifest>(auxUrl + name + '.json').then(man => {
+       if (man.format !== 'zonos3-web-v1') throw new Error(`bad manifest format for ${name}`);
+       return man;
+     });
+diff --git a/servers/web/src/worker.ts b/servers/web/src/worker.ts
+index 8043899..203efcb 100644
+--- a/servers/web/src/worker.ts
++++ b/servers/web/src/worker.ts
+@@ -10,7 +10,7 @@ import { BLOCK_FRAMES, ZacStream } from './zac';
+ import { RefEncoder } from './encoder';
+ import { parseGguf } from './gguf';
+ import { Gpu, initGpu } from './gpu/device';
+-import { batchProgress, fetchJson, loadModel, type LoadProgress, type Manifest } from './gpu/weights';
++import { batchProgress, fetchJson, loadModel, setAux, type LoadProgress, type Manifest } from './gpu/weights';
+ import { loadReferenceCodes } from './npy';
+ import { buildPrompt, modelHp, NCB, type ModelHp } from './prompt';
+ import { LaciHeads } from './request/laci';
+@@ -23,7 +23,7 @@ import { createTokenizer } from './tokenizer';
+ declare const self: DedicatedWorkerGlobalScope;
+ 
+ export type InMsg =
+-  | { type: 'init'; base: string; cache: boolean; voicesPcm: Record<string, Float32Array>; codecPort: MessagePort }
++  | { type: 'init'; aux: string; base: string; cache: boolean; voicesPcm: Record<string, Float32Array>; codecPort: MessagePort }
+   | {
+     type: 'req'; id: number; method: string; path: string; headers: Record<string, string>; body: ArrayBuffer | null;
+     pcm?: Float32Array; pcmSeconds?: number;
+@@ -46,7 +46,7 @@ let queue: Promise<void> = Promise.resolve();
+ 
+ /** A companion GGUF, or null when the export has none (404). */
+ async function companion(base: string, name: string): Promise<ArrayBuffer | null> {
+-  const r = await fetch(new URL('companions/' + name, base).href);
++  const r = await fetch(new URL(name, base).href);
+   if (r.status === 404) return null;
+   if (!r.ok) throw new Error(`failed to fetch companions/${name}: ${r.status}`);
+   return r.arrayBuffer();
+@@ -55,13 +55,13 @@ async function companion(base: string, name: string): Promise<ArrayBuffer | null
+ /** laci/index.json and every heads file it names; empty without LACI heads (404). */
+ async function loadLaci(base: string): Promise<Map<string, LaciHeads>> {
+   const out = new Map<string, LaciHeads>();
+-  const r = await fetch(new URL('laci/index.json', base).href);
++  const r = await fetch(new URL('laci.json', base).href);
+   if (r.status === 404) return out;
+   if (!r.ok) throw new Error(`failed to fetch laci/index.json: ${r.status}`);
+   const index = await r.json() as Record<string, string>;
+   const files = new Map<string, LaciHeads>();
+   for (const f of new Set(Object.values(index))) {
+-    const text = await (await fetch(new URL('laci/' + f, base).href)).text();
++    const text = await (await fetch(new URL(f, base).href)).text();
+     files.set(f, LaciHeads.parse(text, f));
+   }
+   for (const [lang, f] of Object.entries(index)) out.set(lang, files.get(f)!);
+@@ -147,45 +147,30 @@ async function decoderList(gpu: Gpu, base: string, cache: boolean, zac: ZacStrea
+   return out;
+ }
+ 
+-async function init(base: string, cache: boolean, voicesPcm: Record<string, Float32Array>, codecPort: MessagePort): Promise<void> {
++async function init(aux: string, base: string, cache: boolean, voicesPcm: Record<string, Float32Array>, codecPort: MessagePort): Promise<void> {
+   const device = await initGpu(message => post({ type: 'fatal', message }));
+   const gpu = new Gpu(device);
+   const progress = (p: LoadProgress) => post({ type: 'progress', ...p });
+-  const voicesBase = new URL('voices/', base).href;
+-  const voicesRaw = await fetchJson<{ id: string; label: string; file: string; codes: string; embedding: string }[]>(
+-    voicesBase + 'voices.json');
+-  const fetchBytes = async (rel: string) => {
+-    const url = new URL(rel, voicesBase).href;
+-    const r = await fetch(url);
+-    if (!r.ok) throw new Error(`failed to fetch ${url}: ${r.status}`);
+-    return r.arrayBuffer();
+-  };
+-  const voiceFiles = Promise.all(voicesRaw.map(v => Promise.all([fetchBytes(v.codes), fetchBytes(v.embedding)])));
++  setAux(aux);
+   // backbone + zac as one readout (one bar, one ETA), in the order they load.
+   const boot = await batchProgress(base, ['backbone', 'zac'], progress);
+   const bbw = await loadModel(gpu, base, 'backbone', boot, cache);
+   const zacw = await loadModel(gpu, base, 'zac', boot, cache);
+   const hp = modelHp(bbw.meta);
+-  const voices: DefaultVoice[] = (await voiceFiles).map(([codes, emb], i) => {
+-    const v = voicesRaw[i];
+-    return {
+-      id: v.id, label: v.label, file: v.file, pcm: voicesPcm[v.id] ?? null, codes: loadReferenceCodes(codes),
+-      embedding: hp.speakerDim > 0 ? loadEmbeddingVector(new Uint8Array(emb), hp.speakerDim, v.embedding) : null,
+-    };
+-  });
+-
+-  const steerBuf = await companion(base, 'steer.gguf');
++  const voices: DefaultVoice[] = [];   // JoziSec: voices ship with the app and are sent as codes
++  void voicesPcm; void loadReferenceCodes; void loadEmbeddingVector; void editModels; void decoderList; void fetchJson;
++  const steerBuf = await companion(aux, 'steer.gguf');
+   const steer: SteerBundle | null = steerBuf
+     ? loadSteer(parseGguf(steerBuf), { nEmbd: hp.nEmbd, nLayer: hp.nLayer, speakerDim: hp.speakerDim }) : null;
+-  const laci = await loadLaci(base);
++  const laci = await loadLaci(aux);
+ 
+   const steerSources = steer ? steer.sources : [];
+   const backbone = new Backbone(gpu, bbw, steerSources);
+   const zac = await ZacStream.create(gpu, zacw, p => new RemoteSpecSink(codecPort, p));
+   const tokenizer = createTokenizer();
+   await warmup(backbone, zac, hp);
+-  const edit = await editModels(gpu, base, cache, backbone, progress);
+-  const decoders = await decoderList(gpu, base, cache, zac, zacw.meta, codecPort, progress);
++  const edit = null;
++  const decoders: Decoder[] = [{ id: decoderId(zacw.meta, 'zac'), checkpoint: DEFAULT_DECODER_CHECKPOINT, headroomDb: Number(zacw.meta.headroom_db ?? 3), codec: async () => zac }];
+ 
+   let spk: Promise<SpeakerEncoder> | null = null;
+   let ref: Promise<RefEncoder> | null = null;
+@@ -257,7 +242,7 @@ async function serve(m: Extract<InMsg, { type: 'req' }>): Promise<void> {
+ self.onmessage = (ev: MessageEvent<InMsg>) => {
+   const m = ev.data;
+   if (m.type === 'init') {
+-    init(m.base, m.cache, m.voicesPcm, m.codecPort).then(() => post({ type: 'ready' }),
++    init(m.aux, m.base, m.cache, m.voicesPcm, m.codecPort).then(() => post({ type: 'ready' }),
+       e => post({ type: 'fatal', message: e instanceof Error ? e.message : String(e) }));
+   } else if (m.type === 'req') {
+     queue = queue.then(() => serve(m));
