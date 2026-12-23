@@ -39,7 +39,7 @@ S.oninput=()=>{lastKey=Date.now();if(!typing)remember();clearTimeout(typing);tex
 function changed(){clearTimeout(typing);typing=0;if(file)mem(slot(),JSON.stringify({text,duck:$("duck").value,orig:$("orig").value,cutd:$("cutd").value}));plan();pump();draw();if(!V.paused)sound();if(waiting&&!due(V.currentTime))unhold(true);howMany()}
 const howMany=()=>{const a=L.filter(l=>!l.rec&&l.text),n=a.filter(l=>l.pcm).length;$("vready").textContent=!W||!a.length||n===a.length?"":`${n} of ${a.length} lines ready`};
 // The sample is our own demo film without its sound: the chosen voice performs it live. The Light voices get lines that are true for them.
-$("sample").onclick=async()=>{const b=$("sample");b.disabled=true;try{const f=await(await fetch("sample.mp4")).blob();if(STUDIO){voice="Maverick";mem("vo:voice",voice);chips()}await open(new File([f],"sample.mp4",{type:"video/mp4"}));
+$("sample").onclick=async()=>{const b=$("sample");b.disabled=true;try{const f=await(await fetch("sample.mp4")).blob();if(STUDIO){voice="Maverick";mem("vo:voice",voice);chips()}await open(new File([f],"sample.mp4",{type:"video/mp4"}),true);
   if(file&&!text)setText((STUDIO?["(0.5) Hi, I'm Maverick. And I'm not a real person.","(4.5) I'm an AI voice, running entirely on this computer.","(8.5) Write your script, add the times, and press play.","(12.5) Need a different mood? {whisper: I can whisper.} {excited: Or get excited!}","(18) Fifteen voices. Captions. Even your own voice.","(22.5) No account. No uploads. It even works with the internet off.","(27.5) JoziSec Voiceover. Free, and open source."]
     :["(0.5) Hi. I'm not a real person.","(4.5) I'm an AI voice, running on this device.","(8.5) Write your script, add the times, and press play.","(12.5) On a computer, I can whisper, or get excited.","(18) Many voices. Captions. Even your own voice.","(22.5) No account. No uploads. It even works offline.","(27.5) JoziSec Voiceover. Free, and open source."]).join("\n"),false)}finally{b.disabled=false}};
 $("undo").onclick=()=>{if(past.length)setText(past.pop(),false)};
@@ -118,14 +118,14 @@ setTimeout(wake,300);
 // ---- open a video ----
 $("pick").onclick=$("other").onclick=()=>$("file").click();$("file").onchange=e=>{const f=e.target.files[0];e.target.value="";if(f)open(f)};
 for(const t of["dragover","dragleave","drop"])addEventListener(t,e=>{if(!e.dataTransfer?.types.includes("Files"))return;e.preventDefault();$("drop").classList.toggle("over",t==="dragover");if(t==="drop"&&e.dataTransfer.files[0]&&/^(video|)$/.test(e.dataTransfer.files[0].type.split("/")[0]))open(e.dataTransfer.files[0])});
-async function open(f){if(view!=="narrate")go("narrate");pause();const my=++scan,url=URL.createObjectURL(f);if(V.src)URL.revokeObjectURL(V.src);
+async function open(f,sample=false){if(view!=="narrate")go("narrate");pause();const my=++scan,url=URL.createObjectURL(f);if(V.src)URL.revokeObjectURL(V.src);
   try{await new Promise((ok,no)=>{V.onloadedmetadata=ok;V.onerror=no;V.src=url});if(!V.videoWidth)throw 0}catch(e){if(my!==scan)return;URL.revokeObjectURL(url);file=null;$("drop").hidden=false;$("ed").hidden=$("other").hidden=true;$("dropp").textContent="This browser can't play that video. Try an MP4, or open it in Chrome or Edge.";return}
   if(V.duration===Infinity){V.currentTime=1e7;await new Promise(r=>V.onseeked=r);V.onseeked=null;V.currentTime=0}
   if(my!==scan)return;
   file=f;dur=V.duration;cuts=[];sel=-1;past=[];caret=null;recs.clear();fails.clear();let d={};try{d=JSON.parse(mem(slot())||"{}")}catch(e){}text=S.value=d.text||"";$("duck").value=d.duck??20;$("orig").value=d.orig??100;$("cutd").value=d.cutd??.3;levels();
   for(const l of parse(text))if(l.rec){const p=await box("get",slot()+":"+l.rec);if(my!==scan)return;if(p)recs.set(l.rec,p)}
   $("view").style.setProperty("--ar",V.videoWidth/V.videoHeight);$("drop").hidden=true;$("ed").hidden=$("other").hidden=false;bar();$("job1").textContent="";scrollTo(0,0);
-  wake();changed();film(url,my)}
+  ccStart(!sample);wake();changed();film(url,my)}
 // Small pictures along the timeline, and the moments where the scene changes.
 async function film(url,my){const v=document.createElement("video");v.muted=true;v.playsInline=true;v.preload="auto";v.src=url;const shut=()=>{v.removeAttribute("src");v.load()};await new Promise(r=>{v.onloadeddata=r;setTimeout(r,8000)});
   const N=Math.round(clamp(dur*4,24,PHONE?72:240)),st=dur/N,w=32,h=32,c=el("canvas",{width:w,height:h}),x=c.getContext("2d",{willReadFrequently:true}),sheet=el("canvas",{width:1600,height:92}),sx=sheet.getContext("2d"),tw=40,nt=40;sheet.style.width="100%";$("fs").replaceChildren(sheet);$("cuts").textContent="Looking for scene changes";
@@ -165,6 +165,8 @@ let capKey="",capBox=null,capK=1;
 function caption(t,l){const g=C.on&&l?.text?CC.timed(l,dur).find(g=>t>=g.s&&t<g.e):null,K=$("cap");K.hidden=!g;if(!g){capKey="";return}
   const bw=V.clientWidth,bh=V.clientHeight,ar=V.videoWidth/V.videoHeight,w=Math.min(bw,bh*ar),h=w/ar,d=Math.min(2,devicePixelRatio||1),k=[g.t,w,h,C.x,C.y,C.size].join();if(k===capKey)return;capKey=k;K.dataset.t=g.t;K.style.width=w+"px";K.style.height=h+"px";K.width=Math.round(w*d);K.height=Math.round(h*d);capK=d;capBox=CC.draw(K.getContext("2d"),K.width,K.height,g.t,C)}
 function ccState(){$("cc").setAttribute("aria-pressed",C.on);$("ccon").checked=C.on;$("ccopt").hidden=!C.on;$("burn").checked=C.burn;$("ccsize").value=C.size;for(const [id,y] of [["cctop",.1],["ccmid",.5],["ccbot",.9]])$(id).setAttribute("aria-pressed",C.x===.5&&C.y===y);capKey="";tick()}
+// The sample starts without captions. Your own videos start the way you last left them.
+const ccStart=own=>{let on=true;try{on=JSON.parse(mem("vo:cc")||"{}").on??true}catch(e){}C.on=own&&on;ccState()};
 const ccSet=o=>{Object.assign(C,o);mem("vo:cc",JSON.stringify(C));ccState()};
 $("cc").onclick=()=>ccSet({on:!C.on});$("ccon").onchange=()=>ccSet({on:$("ccon").checked});$("burn").onchange=()=>ccSet({burn:$("burn").checked});$("ccsize").onchange=()=>ccSet({size:+$("ccsize").value});$("cctop").onclick=()=>ccSet({x:.5,y:.1});$("ccmid").onclick=()=>ccSet({x:.5,y:.5});$("ccbot").onclick=()=>ccSet({x:.5,y:.9});
 {const K=$("cap");let d=null;const at=e=>{const q=K.getBoundingClientRect();return[(e.clientX-q.left)*K.width/q.width,(e.clientY-q.top)*K.height/q.height]},over=([x,y])=>capBox&&x>=capBox.x&&x<=capBox.x+capBox.w&&y>=capBox.y&&y<=capBox.y+capBox.h;
