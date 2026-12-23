@@ -15,7 +15,7 @@ class Studio{
     this.voices=await(await fetch("eng/studio/voices.json")).json();navigator.storage?.persist?.().catch(()=>{});
     this.lib=await import("./eng/studio/engine.js");let done=false;
     this.lib.engine.onFatal(m=>this.send({type:"error",m}));
-    await this.lib.engine.init(p=>{if(p.loaded<p.total)this.send({type:"progress",v:p.loaded/p.total,mb:p.total/1e6});else if(!done){done=true;this.send({type:"starting"})}},{base:new URLSearchParams(location.search).get("models")||MODELS});
+    await this.lib.engine.init(p=>{if(p.loaded<p.total)this.send({type:"progress",v:p.loaded/p.total,mb:p.total/1e6});else if(!done){done=true;this.send({type:"starting"})}},{base:/^(localhost|127\.0\.0\.1)$/.test(location.hostname)&&new URLSearchParams(location.search).get("models")||MODELS});
     this.send({type:"ready",where:"graphics card"})}
   // The words of a part, and which of them have a tone: [start, end, tone].
   async one(text,voice,speed,seed,tones=[]){this.ac=new AbortController();const v=this.voices[voice]||Studio.mine[voice];if(!v)throw new Error("This voice is not on this computer.");const c={...(v.controls||{}),...(TEMPO[speed]?{"delivery.tempo":TEMPO[speed]}:{})},whole=tones.length===1&&tones[0][0]===0&&tones[0][1]>=text.length?tones[0][2]:"";if(whole)for(const[k,x]of Object.entries(TONES[whole].on))c[k]=(c[k]||0)+x;const spans=whole?[]:tones.map(([a,b,t])=>({start:a,end:b,controls:TONES[t].on}));

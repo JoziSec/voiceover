@@ -48,28 +48,32 @@ S.onblur=()=>{caret=S.selectionStart;lastKey=0;if(!typing)pump()};$("stamp").onc
 S.onclick=()=>{const i=L.findLastIndex(l=>S.selectionStart>=l.a);if(i!==sel){sel=i;draw()}};
 
 // ---- AI voices ----
-let busy=null,slow=0,useGpu=false,jobs=0;
+let busy=null,slow=0,useGpu=false,jobs=0;const KINDV=STUDIO?"Studio":"Light",SIZE=STUDIO?920:75;
 // "Offline" is only said once the voices are on this device, because the first download needs the internet.
 const badge=on=>{$("chipt").textContent=(on?"OFFLINE \u00b7 ":"")+"ON THIS DEVICE";$("first").hidden=on};badge(mem("voices")==="1");
 const note=(t,s,p)=>{$("vt").textContent=t;$("vs").textContent=s;$("vp").hidden=p===undefined;if(p!==undefined)$("vp").value=p};
 const heard=async({data:m})=>{
-  if(m.type==="progress")saved?note("Starting the Light voices","Already on this device",m.v):note(STUDIO?"Getting the Studio voices":"Getting the Light voices",`${Math.round(m.v*m.mb)} of ${Math.round(m.mb)} MB`,m.v);
-  else if(m.type==="starting"){note(STUDIO?"Starting the Studio voices":"Starting the Light voices","This can take a minute. Keep this page open.");if(!STUDIO&&useGpu&&navigator.gpu)slow=setTimeout(()=>{useGpu=false;begin()},60000)}
+  if(m.type==="progress")saved?note(`Starting the ${KINDV} voices`,"Already on this device",m.v):note(`Getting the ${KINDV} voices`,`${Math.round(m.v*m.mb)} of ${Math.round(m.mb)} MB`,m.v);
+  else if(m.type==="starting"){note(`Starting the ${KINDV} voices`,"This can take a minute. Keep this page open.");if(!STUDIO&&useGpu&&navigator.gpu)slow=setTimeout(()=>{useGpu=false;begin()},60000)}
   else if(m.type==="ready"){clearTimeout(slow);ready=true;document.body.classList.add("ai");bar();mem("voices","1");mem("vo:tries","0");document.body.dataset.voice=m.where;badge(true);if(file)changed();draftState()}
-  else if(m.type==="audio"){const j=busy;if(j?.id!==m.id)return;if(j.tts){busy=null;j.tts(m.a);if(file)pump();return}if(m.a.length<100)fails.set(j.key,"There is nothing to say here.");else{const p=await polish(m.a,SR);keep(j.key,p);box("put","a:"+j.key,Int16Array.from(p,v=>clamp(v,-1,1)*32767))}busy=null;$("job1").textContent="";changed()}
-  else if(m.type==="error"){if(busy&&busy.id===m.id&&busy.tts){const j=busy;busy=null;j.no(new Error(m.m))}else if(busy&&busy.id===m.id){fails.set(busy.key,"This line could not be spoken. Try changing the words.");busy=null;$("job1").textContent="";changed()}else if(m.id===undefined){clearTimeout(slow);note("The voices could not start",m.m);$("get").hidden=false;$("get").textContent="Try again"}}};
-function begin(){W?.terminate();if(busy?.tts)busy.no(new Error("restart"));busy=null;W=STUDIO?new Studio():new Worker("speak.js");W.onmessage=heard;W.onerror=e=>note("The voices could not start",e.message||"Reload the page to try again.");W.postMessage({type:"load",gpu:useGpu})}
-const getVoices=()=>{$("get").hidden=true;setTimeout(()=>draftState());navigator.storage?.persist?.().catch(()=>{});note(saved?"Starting the Light voices":STUDIO?"Getting the Studio voices":"Getting the Light voices",saved?"Already on this device":"Starting",0);begin()};$("get").onclick=()=>{mem("vo:tries","0");getVoices()};
-// Voices that are already on this device start by themselves. A phone only does this when every file is still there, so it never uses mobile data
+  else if(m.type==="audio"){const j=busy;if(j?.id!==m.id)return;if(j.tts){busy=null;j.tts(m.a);if(file)pump();return}if(m.a.length<100)fails.set(j.key,"There is nothing to say here.");else{const p=await polish(m.a,SR);keep(j.key,p);stash("a:"+j.key,Int16Array.from(p,v=>clamp(v,-1,1)*32767))}busy=null;$("job1").textContent="";changed()}
+  else if(m.type==="error"){if(busy&&busy.id===m.id&&busy.tts){const j=busy;busy=null;j.no(new Error(m.m))}else if(busy&&busy.id===m.id){fails.set(busy.key,"This line could not be spoken. Try changing the words.");busy=null;$("job1").textContent="";changed()}else if(m.id===undefined)broke(m.m)}};
+// The voices could not start, or stopped. Nothing may keep waiting for them, and the box to start them again comes back.
+function broke(why){const was=ready,j=busy;clearTimeout(slow);ready=false;busy=null;W?.terminate();W=null;delete document.body.dataset.voice;if(j?.tts)j.no(new Error(why));if(waiting)unhold(false);$("job1").textContent="";const g=$("get");g.hidden=false;
+  if(was&&STUDIO){note("The voices stopped","The graphics card stopped answering. Refresh the app to start them again. Your words are kept.");g.textContent="Refresh";g.onclick=()=>location.reload()}else{note("The voices could not start",why);g.textContent="Try again"}bar();draftState();if(file)draw()}
+function begin(){W?.terminate();if(busy?.tts)busy.no(new Error("restart"));busy=null;W=STUDIO?new Studio():new Worker("speak.js");W.onmessage=heard;W.onerror=e=>broke(e.message||"Refresh the app to try again.");W.postMessage({type:"load",gpu:useGpu})}
+const getVoices=()=>{$("get").hidden=true;setTimeout(()=>draftState());navigator.storage?.persist?.().catch(()=>{});note(`${saved?"Starting":"Getting"} the ${KINDV} voices`,saved?"Already on this device":"Starting",0);begin()};$("get").onclick=()=>{mem("vo:tries","0");getVoices()};
+// Voices that are already on this device start by themselves. This only happens when every file is still there, so a big download never starts
 // without asking, and not after two starts in a row that never finished (a phone short of memory closes the page).
 let saved=false;
-const onDevice=async()=>{try{const c=await caches.open("voice-light-1"),n=(await(await fetch("model/voice.json")).json()).parts,u=["eng/ort.bin",...VOICES.map(v=>`model/${v[0].toLowerCase()}.bin`)];for(let i=0;i<n;i++)u.push(`model/light-${String(i).padStart(2,"0")}.bin`);for(const x of u)if(!await c.match(x))return false;return true}catch(e){return false}};
-async function wake(){if(ready||W||mem("voices")!=="1")return;if(STUDIO)return getVoices();
-  if(!await onDevice()){badge(false);if(!W)note("Get the Light voices again","Your browser removed the saved voices, which it can do when storage is low. About 75 MB.");return}
-  if(ready||W)return;saved=true;const n=+mem("vo:tries")||0;if(n>1){note("Start the Light voices","They are saved on this device. No download needed.");$("get").textContent="Start voices";return}
+const onDevice=async()=>{try{if(STUDIO){const c=await caches.open("jozisec-studio-1"),k=(await c.keys()).map(q=>q.url),want=Object.keys(await(await fetch("eng/studio/sums.json")).json());return want.every(n=>k.some(u=>u.endsWith("/"+n)))}
+  const c=await caches.open("voice-light-1"),n=(await(await fetch("model/voice.json")).json()).parts,u=["eng/ort.bin",...VOICES.map(v=>`model/${v[0].toLowerCase()}.bin`)];for(let i=0;i<n;i++)u.push(`model/light-${String(i).padStart(2,"0")}.bin`);for(const x of u)if(!await c.match(x))return false;return true}catch(e){return false}};
+async function wake(){if(ready||W||mem("voices")!=="1")return;
+  if(!await onDevice()){if(!W&&!ready){badge(false);note(`Get the ${KINDV} voices again`,`Your browser removed the saved voices, which it can do when storage is low. One download of about ${SIZE} MB.`)}return}
+  if(ready||W)return;saved=true;const n=+mem("vo:tries")||0;if(n>1){note(`Start the ${KINDV} voices`,"They are saved on this device. No download needed.");$("get").textContent="Start voices";return}
   mem("vo:tries",String(n+1));getVoices()}
-const SIZE=STUDIO?920:75;note(STUDIO?"Start here: get the Studio voices":"Start here: get the Light voices",STUDIO?"The app can't speak until you do this. It is one download of 920 MB, and after that it works without internet.":`The app can't speak until you do this. About ${SIZE} MB, once. `+(PHONE?"Your phone uses the Light voices. For Studio quality, open JoziSec Voiceover on a computer.":"This preview uses the Light voices. The computer version has Studio quality."));$("get").textContent=STUDIO?"Get Studio voices":"Get Light voices";document.body.classList.add(STUDIO?"studio":"light");
-if(PHONE)document.body.classList.add("ph");
+note(`Start here: get the ${KINDV} voices`,STUDIO?"The app can't speak until you do this. It is one download of 920 MB, and after that it works without internet.":`The app can't speak until you do this. About ${SIZE} MB, once. `+(PHONE?"Your phone uses the Light voices. For Studio quality, open JoziSec Voiceover on a computer.":"This preview uses the Light voices. The computer version has Studio quality."));$("get").textContent=`Get ${KINDV} voices`;document.body.classList.add(STUDIO?"studio":"light");
+$("exv").textContent=VOICES[1][0];if(PHONE)document.body.classList.add("ph");
 function keep(k,p){bufs.delete(k);bufs.set(k,p);if(bufs.size>250)bufs.delete(bufs.keys().next().value)}
 // One line at a time, the selected one first. Lines spoken before come back from this browser at once.
 async function pump(){if(typing)return;
@@ -90,14 +94,23 @@ async function loud(x){const o=new OfflineAudioContext(1,x.length,R),b=o.createB
   const k=(await o.startRendering()).getChannelData(0),B=[],w=Math.min(19200,k.length);for(let i=0;i+w<=k.length;i+=4800){let e=0;for(let j=0;j<w;j++)e+=k[i+j]**2;B.push(e/w)}
   const D=e=>-.691+10*Math.log10(e+1e-12),avg=q=>q.reduce((a,b)=>a+b,0)/(q.length||1),g1=B.filter(e=>D(e)>-70),t=D(avg(g1))-10;return D(avg(g1.filter(e=>D(e)>t)))}
 let dbp=null;const db=()=>dbp||(dbp=new Promise(ok=>{try{const q=indexedDB.open("voiceover",1);q.onupgradeneeded=()=>q.result.createObjectStore("rec");q.onerror=()=>ok(null);q.onsuccess=()=>ok(q.result)}catch(e){ok(null)}}));
-async function box(op,key,val){const d=await db();if(!d)return null;return new Promise(ok=>{try{const s=d.transaction("rec","readwrite").objectStore("rec"),x=op==="get"?s.get(key):s.put(val,key);x.onsuccess=()=>ok(x.result||null);x.onerror=()=>ok(null)}catch(e){ok(null)}})}
+async function box(op,key,val){const d=await db();if(!d)return null;return new Promise(ok=>{try{const s=d.transaction("rec",/^get/.test(op)?"readonly":"readwrite").objectStore("rec"),x=op==="get"?s.get(key):op==="getAllKeys"?s.getAllKeys():op==="delete"?s.delete(key):s.put(val,key);x.onsuccess=()=>ok(x.result??null);x.onerror=()=>ok(null)}catch(e){ok(null)}})}
+// Finished lines are kept so they come back at once, up to a limit; the oldest go first.
+const ROOM=PHONE?6e7:3e8;let kept=null;
+const keptLines=()=>kept||=(async()=>{const m=new Map(await box("get","kept")||[]);for(const k of await box("getAllKeys")||[])if(String(k).startsWith("a:")&&!m.has(k))m.set(k,4e5);return m})();
+async function stash(key,a){const K=await keptLines();K.delete(key);K.set(key,a.byteLength);await box("put",key,a);
+  let n=0;for(const v of K.values())n+=v;for(const[k,v]of[...K]){if(n<=ROOM)break;K.delete(k);n-=v;await box("delete",k)}await box("put","kept",[...K])}
+// Everything whose name starts with this is deleted: a recording of your voice, or lines spoken by a cloned voice.
+async function forget(start){const K=await keptLines();for(const k of await box("getAllKeys")||[])if(String(k).startsWith(start)){K.delete(k);await box("delete",k)}await box("put","kept",[...K])}
 const demo=new Audio();
 // Voices you cloned live in this browser: a name and the 192 numbers that describe the voice.
 let MINE=[];try{MINE=STUDIO?JSON.parse(mem("vo:mine")||"[]"):[]}catch(e){}
-for(const m of MINE){Studio.mine[m.n]={emb:m.emb};VOICES.push([m.n,"your voice"])}
-const keepMine=()=>mem("vo:mine",JSON.stringify(MINE)),hearVoice=async n=>{if(!Studio.mine?.[n]){demo.src=`ui/${n.toLowerCase()}.mp3`;return demo.play().catch(()=>{})}if(!ready)return;const p=await polish(await ask("Hi. This is how your next video could sound.",1,1,n),SR);demo.src=URL.createObjectURL(new Blob([wavOf(p)],{type:"audio/wav"}));demo.play().catch(()=>{})};
+// A cloned voice carries a mark of its own, so a new voice with an old name never brings back the old voice's lines.
+const markOf=t=>{let h=5381;for(let i=0;i<t.length;i++)h=(h*33^t.charCodeAt(i))>>>0;return"#"+h.toString(36)};
+for(const m of MINE){Studio.mine[m.n]={emb:m.emb};VOICE_REV[m.n]=markOf(m.emb);VOICES.push([m.n,"your voice"])}
+const keepMine=()=>mem("vo:mine",JSON.stringify(MINE)),hearVoice=async n=>{if(!Studio.mine?.[n]){demo.src=`ui/${n.toLowerCase()}.mp3`;return demo.play().catch(()=>{})}if(!ready)return;const p=await polish(await ask("Hi. This is how your next video could sound.",1,1,n),SR);URL.revokeObjectURL(demo.src);demo.src=URL.createObjectURL(new Blob([wavOf(p)],{type:"audio/wav"}));demo.play().catch(()=>{})};
 function grid(){for(const p of document.querySelectorAll(".voices"))p.replaceChildren(...VOICES.map(([n,d])=>{const b=btn("",()=>{voice=n;mem("vo:voice",n);pause();hearVoice(n).catch?.(()=>{});chips();if(file)changed()},{className:"vc"});b.dataset.v=n;b.append(el("b",{textContent:n}),el("span",{textContent:d}));if(!MINE.some(m=>m.n===n))return b;
-    const x=btn("\u00d7",()=>{if(x.dataset.sure!=="1"){x.dataset.sure="1";x.textContent="Delete?";x.style.cssText="width:auto;padding:0 10px;border-radius:15px;font-size:13px";setTimeout(()=>grid(),4000);return}MINE=MINE.filter(m=>m.n!==n);delete Studio.mine[n];VOICES.splice(VOICES.findIndex(v=>v[0]===n),1);keepMine();if(voice===n){voice=VOICES[0][0];mem("vo:voice",voice)}grid();if(file)changed()},{className:"ghost vx",title:"Delete this voice"});x.setAttribute("aria-label",`Delete the voice ${n}`);return el("div",{className:"vw"},b,x)}),...(STUDIO?[btn("+ Clone a voice",()=>openClone(),{className:"ghost cv"})]:[]));chips()}
+    const x=btn("\u00d7",()=>{if(x.dataset.sure!=="1"){x.dataset.sure="1";x.textContent="Delete?";x.style.cssText="width:auto;padding:0 10px;border-radius:15px;font-size:13px";setTimeout(()=>grid(),4000);return}MINE=MINE.filter(m=>m.n!==n);delete Studio.mine[n];forget("a:"+n+"#").then(()=>forget("a:"+n+"|"));VOICES.splice(VOICES.findIndex(v=>v[0]===n),1);keepMine();if(voice===n){voice=VOICES[0][0];mem("vo:voice",voice)}grid();if(file)changed()},{className:"ghost vx",title:"Delete this voice"});x.setAttribute("aria-label",`Delete the voice ${n}`);return el("div",{className:"vw"},b,x)}),...(STUDIO?[btn("+ Clone a voice",()=>openClone(),{className:"ghost cv"})]:[]));chips()}
 const chips=()=>{document.querySelectorAll(".vc").forEach(b=>b.setAttribute("aria-pressed",b.dataset.v===voice));document.querySelectorAll(".cur").forEach(c=>c.textContent=voice)};voice=NEWNAME[voice.toLowerCase()]||voice;if(!VOICES.some(v=>v[0]===voice))voice=VOICES[0][0];grid();
 
 setTimeout(wake,300);
@@ -106,22 +119,23 @@ setTimeout(wake,300);
 $("pick").onclick=$("other").onclick=()=>$("file").click();$("file").onchange=e=>{const f=e.target.files[0];e.target.value="";if(f)open(f)};
 for(const t of["dragover","dragleave","drop"])addEventListener(t,e=>{if(!e.dataTransfer?.types.includes("Files"))return;e.preventDefault();$("drop").classList.toggle("over",t==="dragover");if(t==="drop"&&e.dataTransfer.files[0]&&/^(video|)$/.test(e.dataTransfer.files[0].type.split("/")[0]))open(e.dataTransfer.files[0])});
 async function open(f){if(view!=="narrate")go("narrate");pause();const my=++scan,url=URL.createObjectURL(f);if(V.src)URL.revokeObjectURL(V.src);
-  try{await new Promise((ok,no)=>{V.onloadedmetadata=ok;V.onerror=no;V.src=url});if(!V.videoWidth)throw 0}catch(e){file=null;$("drop").hidden=false;$("ed").hidden=$("other").hidden=true;$("dropp").textContent="This browser can't play that video. Try an MP4, or open it in Chrome or Edge.";return}
+  try{await new Promise((ok,no)=>{V.onloadedmetadata=ok;V.onerror=no;V.src=url});if(!V.videoWidth)throw 0}catch(e){if(my!==scan)return;URL.revokeObjectURL(url);file=null;$("drop").hidden=false;$("ed").hidden=$("other").hidden=true;$("dropp").textContent="This browser can't play that video. Try an MP4, or open it in Chrome or Edge.";return}
   if(V.duration===Infinity){V.currentTime=1e7;await new Promise(r=>V.onseeked=r);V.onseeked=null;V.currentTime=0}
+  if(my!==scan)return;
   file=f;dur=V.duration;cuts=[];sel=-1;past=[];caret=null;recs.clear();fails.clear();let d={};try{d=JSON.parse(mem(slot())||"{}")}catch(e){}text=S.value=d.text||"";$("duck").value=d.duck??20;$("orig").value=d.orig??100;$("cutd").value=d.cutd??.3;levels();
-  for(const l of parse(text))if(l.rec){const p=await box("get",slot()+":"+l.rec);if(p)recs.set(l.rec,p)}
+  for(const l of parse(text))if(l.rec){const p=await box("get",slot()+":"+l.rec);if(my!==scan)return;if(p)recs.set(l.rec,p)}
   $("view").style.setProperty("--ar",V.videoWidth/V.videoHeight);$("drop").hidden=true;$("ed").hidden=$("other").hidden=false;bar();$("job1").textContent="";scrollTo(0,0);
   wake();changed();film(url,my)}
 // Small pictures along the timeline, and the moments where the scene changes.
-async function film(url,my){const v=document.createElement("video");v.muted=true;v.playsInline=true;v.preload="auto";v.src=url;await new Promise(r=>{v.onloadeddata=r;setTimeout(r,8000)});
+async function film(url,my){const v=document.createElement("video");v.muted=true;v.playsInline=true;v.preload="auto";v.src=url;const shut=()=>{v.removeAttribute("src");v.load()};await new Promise(r=>{v.onloadeddata=r;setTimeout(r,8000)});
   const N=Math.round(clamp(dur*4,24,PHONE?72:240)),st=dur/N,w=32,h=32,c=el("canvas",{width:w,height:h}),x=c.getContext("2d",{willReadFrequently:true}),sheet=el("canvas",{width:1600,height:92}),sx=sheet.getContext("2d"),tw=40,nt=40;sheet.style.width="100%";$("fs").replaceChildren(sheet);$("cuts").textContent="Looking for scene changes";
   const at=t=>new Promise(r=>{const done=()=>{clearTimeout(k);v.onseeked=null;x.drawImage(v,0,0,w,h);r(x.getImageData(0,0,w,h).data)},k=setTimeout(done,3000);v.onseeked=done;v.currentTime=Math.min(t,dur-.02)}),
     diff=(a,b)=>{let s=0;for(let i=0;i<a.length;i+=4)s+=Math.abs(a[i]-b[i])+Math.abs(a[i+1]-b[i+1])+Math.abs(a[i+2]-b[i+2]);return s/(w*h*3)};
   let prev=null,pt=0,n=0;const D=[];
-  for(let i=0;i<N;i++){const t=i*st,f=await at(t);if(my!==scan)return;while(n<nt&&n*tw/1600*dur<=t+st/2){const vh=v.videoHeight,cw=Math.min(v.videoWidth,vh*tw/92*1.6);sx.drawImage(v,(v.videoWidth-cw)/2,0,cw,vh,n*tw,0,tw,92);n++}if(prev)D.push([diff(prev,f),pt,t,prev,f]);prev=f;pt=t}
+  for(let i=0;i<N;i++){const t=i*st,f=await at(t);if(my!==scan)return shut();while(n<nt&&n*tw/1600*dur<=t+st/2){const vh=v.videoHeight,cw=Math.min(v.videoWidth,vh*tw/92*1.6);sx.drawImage(v,(v.videoWidth-cw)/2,0,cw,vh,n*tw,0,tw,92);n++}if(prev)D.push([diff(prev,f),pt,t,prev,f]);prev=f;pt=t}
   const med=D.map(d=>d[0]).sort((a,b)=>a-b)[D.length>>1]||0;
-  for(const [d,a0,b0,A,B] of D){if(d<Math.max(14,med*5))continue;let a=a0,b=b0,fa=A,fb=B;while(b-a>.03){const m=(a+b)/2,f=await at(m);if(my!==scan)return;if(diff(A,f)<diff(f,B)){a=m;fa=f}else{b=m;fb=f}}if(diff(fa,fb)<d*.6)continue;/* movement, not a cut */if(!cuts.length||b-cuts.at(-1)>.3)cuts.push(r2(b))}
-  $("cuts").textContent=cuts.length?`${cuts.length} scene change${cuts.length>1?"s":""}`:"No scene changes";v.removeAttribute("src");v.load();draw()}
+  for(const [d,a0,b0,A,B] of D){if(d<Math.max(14,med*5))continue;let a=a0,b=b0,fa=A,fb=B;while(b-a>.03){const m=(a+b)/2,f=await at(m);if(my!==scan)return shut();if(diff(A,f)<diff(f,B)){a=m;fa=f}else{b=m;fb=f}}if(diff(fa,fb)<d*.6)continue;/* movement, not a cut */if(!cuts.length||b-cuts.at(-1)>.3)cuts.push(r2(b))}
+  $("cuts").textContent=cuts.length?`${cuts.length} scene change${cuts.length>1?"s":""}`:"No scene changes";shut();draw()}
 
 // ---- play it together ----
 const quiet=t=>{let k=0;for(const l of L)if(l.pcm)k=Math.max(k,clamp(Math.min((t-l.start+.3)/.3,(l.end+.4-t)/.4),0,1));return $("orig").value/100*(1-(1-$("duck").value/100)*k)};
@@ -133,9 +147,9 @@ let stopAt=0,live=null,waiting=null;
 // Playback never runs over a line that is still being made: it waits there, then carries on by itself.
 const due=t=>W&&L.find(l=>!l.pcm&&!l.rec&&l.text&&!fails.has(l.key)&&l.start<=t+.12&&l.end>t);
 function hold(l){waiting={start:l.start};V.pause();hush();$("hold").hidden=false;$("holdt").textContent=ready?`Making line ${L.indexOf(l)+1}. It plays as soon as it is ready.`:"Starting the voices. It plays as soon as they are ready.";tick();pump()}
-function unhold(play){if(!waiting)return;waiting=null;$("hold").hidden=true;if(play){ctx().resume();V.play()}else tick()}
+function unhold(play){if(!waiting)return;waiting=null;$("hold").hidden=true;if(play){ctx().resume();V.play().catch(()=>{})}else tick()}
 $("holdx").onclick=()=>unhold(false);
-$("play").onclick=()=>{if(waiting)return pause();if(V.paused){demo.pause();ctx().resume();if(V.currentTime>dur-.05)V.currentTime=0;const l=due(V.currentTime);if(l)hold(l);else V.play()}else pause()};V.onclick=()=>$("play").click();
+$("play").onclick=()=>{if(waiting)return pause();if(V.paused){demo.pause();ctx().resume();if(V.currentTime>dur-.05)V.currentTime=0;const l=due(V.currentTime);if(l)hold(l);else V.play().catch(()=>{})}else pause()};V.onclick=()=>$("play").click();
 const run=()=>{tick();if(!V.paused)requestAnimationFrame(run)};
 V.addEventListener("playing",()=>{sound();run()});for(const e of["pause","waiting","ended"])V.addEventListener(e,()=>{hush();if(e!=="waiting")stopAt=0;tick()});V.addEventListener("seeked",()=>{if(!V.paused)sound();tick()});
 function tick(){if(!file)return;const t=V.currentTime;$("now").textContent=fmt(t);$("len").textContent=fmt(dur);$("ph").style.left=t/dur*100+"%";V.volume=clamp(quiet(t),0,1);$("play").classList.toggle("on",!V.paused||!!waiting);$("play").setAttribute("aria-label",V.paused&&!waiting?"Play":"Pause");$("stampt").textContent=`(${r1(t)})`;
@@ -191,14 +205,14 @@ for(const b of document.querySelectorAll("[data-shut]"))b.onclick=()=>b.closest(
 let clip=null,permit=null,which="",tape=null,making=false;
 const cloneState=()=>{$("cgo").disabled=making||!clip||!$("cok").checked||(!$("cperm").hidden&&!permit)};
 function openClone(){pause();$("cread").textContent=CLONE.READ;$("csay").textContent=CLONE.SAYIT;clip=permit=null;$("cgot").textContent=$("pgot").textContent=$("cmsg").textContent="";$("cperm").hidden=$("cplay").hidden=true;$("cok").checked=false;$("cname").value="";if(!ready)$("cmsg").textContent="Get the Studio voices first. Cloning uses them.";cloneState();$("clone").showModal()}
-const gotClip=(k,b,t)=>{if(k==="c"){clip=b;permit=null;$("cperm").hidden=true;$("pgot").textContent="";$("cgot").textContent=t;$("cplay").src=URL.createObjectURL(b);$("cplay").hidden=false}else{permit=b;$("pgot").textContent=t}$("cmsg").textContent="";cloneState()};
+const gotClip=(k,b,t)=>{if(k==="c"){clip=b;permit=null;$("cperm").hidden=true;$("pgot").textContent="";$("cgot").textContent=t;URL.revokeObjectURL($("cplay").src);$("cplay").src=URL.createObjectURL(b);$("cplay").hidden=false}else{permit=b;$("pgot").textContent=t}$("cmsg").textContent="";cloneState()};
 $("cfile").onclick=()=>{which="c";$("cin").click()};$("pfile").onclick=()=>{which="p";$("cin").click()};$("cin").onchange=e=>{const f=e.target.files[0];e.target.value="";if(f)gotClip(which,f,f.name.slice(0,40))};$("cok").onchange=cloneState;
 async function tapeIt(k,b,label){if(tape){tape.stop();return}let st;try{st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:true,autoGainControl:true}})}catch(e){$("cmsg").textContent="The microphone isn't available. Allow it, or upload a clip.";return}
   const bits=[],mr=tape=new MediaRecorder(st),t0=performance.now(),iv=setInterval(()=>{const s=(performance.now()-t0)/1000;b.textContent=`Stop (${s.toFixed(0)} s)`;if(s>=60)mr.state==="recording"&&mr.stop()},200);b.textContent="Stop (0 s)";mr.ondataavailable=e=>e.data.size&&bits.push(e.data);
   mr.onstop=()=>{clearInterval(iv);st.getTracks().forEach(t=>t.stop());tape=null;b.textContent=label;if($("clone").open)gotClip(k,new Blob(bits,{type:mr.mimeType}),"Recorded")};mr.start()}
 $("crec").onclick=()=>tapeIt("c",$("crec"),"Record again");$("prec").onclick=()=>tapeIt("p",$("prec"),"Record again");$("clone").onclose=()=>{tape?.stop();$("cplay").pause()};
 $("cgo").onclick=async()=>{const m=$("cmsg"),n=($("cname").value.trim()||"My voice").replace(/\s+/g," ");if(!/^[A-Za-z][A-Za-z0-9 ]{0,19}$/.test(n))return void(m.textContent="Use letters and numbers for the name, starting with a letter.");if(VOICES.some(v=>v[0].toLowerCase()===n.toLowerCase())||SPEED[n.toLowerCase()]||TONES[n.toLowerCase()]||/^(me|take) ?\d+$|^plain$/i.test(n))return void(m.textContent="That name is taken. Choose another one.");
-  if(!ready)return void(m.textContent="Get the Studio voices first. Cloning uses them.");making=true;cloneState();try{const v=await CLONE.make(W,clip,permit,t=>{m.textContent=t});MINE.push({n,emb:v.emb});keepMine();Studio.mine[n]=v;VOICES.push([n,"your voice"]);voice=n;mem("vo:voice",n);grid();$("clone").close();if(file)changed();hearVoice(n).catch(()=>{})}
+  if(!ready)return void(m.textContent="Get the Studio voices first. Cloning uses them.");making=true;cloneState();try{const v=await CLONE.make(W,clip,permit,t=>{m.textContent=t});MINE.push({n,emb:v.emb});VOICE_REV[n]=markOf(v.emb);keepMine();Studio.mine[n]=v;VOICES.push([n,"your voice"]);voice=n;mem("vo:voice",n);grid();$("clone").close();if(file)changed();hearVoice(n).catch(()=>{})}
   catch(e){m.textContent=e.message;if(e.need){$("cperm").hidden=false;if(permit){permit=null;$("pgot").textContent=""}}}making=false;cloneState()};
 async function record(l){if(take)return;recLine=l;pause();ctx().resume();const t0=l?l.start:r2(V.currentTime);let st=null;$("recbox").hidden=false;$("rstop").disabled=true;$("rtext").textContent=l?.text||"";$("rtext").hidden=!l?.text;$("rcancel").textContent="Cancel";tell("Allow the microphone","Your recording stays on this device.");
   const T=take={stop:false},close=()=>{st?.getTracks().forEach(t=>t.stop());V.pause();V.muted=false;if(take===T)take=null};
@@ -244,26 +258,29 @@ async function give(name,data){try{const d=window.claude?.use&&await window.clau
 $("jsave").onclick=()=>give(result.name,result.blob);$("jsub").onclick=()=>give(result.base+" subtitles.srt",new Blob([result.srt],{type:"text/plain"}));
 // ---- text to speech ----
 const X=$("say"),A=$("tplay");let made=null,lastMade="",takes=1,job9=0;X.value=mem("vo:tts")||"";
-const draftState=()=>{const n=PLAIN(X.value).trim().length,s=n/15;$("tlen").textContent=n?`${n.toLocaleString("en")} characters, about ${s<60?Math.max(1,Math.round(s))+" seconds":Math.round(s/60)+" minutes"} of speech`:"";$("make").disabled=!n||!ready||job9>0;$("make").textContent=ready?"Make speech":W?"Getting the voices ready":"Get the voices first"};
+const count=(n,w)=>`${n} ${w}${n===1?"":"s"}`;
+const draftState=()=>{const n=PLAIN(X.value).trim().length,s=n/15;$("tlen").textContent=n?`${n.toLocaleString("en")} character${n===1?"":"s"}, about ${s<60?count(Math.max(1,Math.round(s)),"second"):count(Math.round(s/60),"minute")} of speech`:"";$("make").disabled=!n||!ready||job9>0;$("make").textContent=ready?"Make speech":W?"Getting the voices ready":"Get the voices first"};
 X.oninput=()=>{mem("vo:tts",X.value);draftState()};// Start new: a second click confirms. Voices, cloned voices and fixed words are kept.
 const twice=(id,ask,fn,need)=>{let k=0;const b=$(id),t=b.textContent;b.onclick=()=>{if(k||!need()){clearTimeout(k);k=0;b.textContent=t;return fn()}b.textContent=ask;k=setTimeout(()=>{k=0;b.textContent=t},5000)}};
 const noTone=()=>{tone="";mem("vo:tone","");document.querySelectorAll(".alltone").forEach(x=>x.value="")};
-twice("tclear","Clear everything?",()=>{job9=0;A.pause();made=gone=null;lastMade="";$("tout").hidden=$("tgone").hidden=true;$("tmsg").textContent="";X.value="";$("tspeed").value="1";noTone();X.oninput();tidy();X.focus()},()=>!!(X.value.trim()||made));
-twice("nclear","Clear the script and close the video?",()=>{pause();scan++;if(file)try{localStorage.removeItem(slot())}catch(e){}if(result)result=null;text=S.value="";L=[];cuts=[];past=[];sel=-1;recs.clear();fails.clear();file=null;if(V.src)URL.revokeObjectURL(V.src);V.onerror=null;V.removeAttribute("src");V.load();$("rows").replaceChildren();$("rowsh").hidden=true;$("ed").hidden=true;$("drop").hidden=false;$("other").hidden=true;$("cap").hidden=true;$("vready").textContent="";noTone();bar();pump();scrollTo(0,0)},()=>!!text.trim());
-const ask=(text,speed,take,who=voice,mood="")=>new Promise((ok,no)=>{const go=()=>{if(busy)return setTimeout(go,60);busy={id:++jobs,tts:ok,no};W.postMessage({type:"speak",id:busy.id,text,voice:who,speed,take,tone:mood})};go()});
+twice("tclear","Clear everything?",()=>{halt();A.pause();made=gone=null;lastMade="";$("tout").hidden=$("tgone").hidden=true;$("tmsg").textContent="";X.value="";$("tspeed").value="1";noTone();X.oninput();tidy();X.focus()},()=>!!(X.value.trim()||made));
+twice("nclear","Clear the script and close the video?",()=>{pause();scan++;if(file){forget(slot()+":");try{localStorage.removeItem(slot())}catch(e){}}if(result)result=null;text=S.value="";L=[];cuts=[];past=[];sel=-1;recs.clear();fails.clear();file=null;if(V.src)URL.revokeObjectURL(V.src);V.onerror=null;V.removeAttribute("src");V.load();$("rows").replaceChildren();$("rowsh").hidden=true;$("ed").hidden=true;$("drop").hidden=false;$("other").hidden=true;$("cap").hidden=true;$("vready").textContent="";noTone();bar();pump();scrollTo(0,0)},()=>!!text.trim());
+const ask=(text,speed,take,who=voice,mood="",live=()=>true)=>new Promise((ok,no)=>{const go=()=>{if(!ready||!live())return no(new Error("stopped"));if(busy)return setTimeout(go,60);busy={id:++jobs,tts:ok,no};W.postMessage({type:"speak",id:busy.id,text,voice:who,speed,take,tone:mood})};go()});
 // Whole paragraphs are spoken in one go, which flows better than sentence by sentence.
 $("make").onclick=async()=>{const parts=X.value.replace(MARK,(m,p,a,b)=>p?` [${((+a||0)*60+parseFloat(b.replace(",",".")))}] `:m).split(/\n+/).map(t=>t.trim()).filter(Boolean),my=job9=Date.now(),speed=+$("tspeed").value,who=voice,what=[X.value,speed,who,tone].join("|");takes=what===lastMade?takes+1:1;lastMade=what;const take=takes;A.pause();pause();$("tout").hidden=$("tgone").hidden=true;gone=null;$("tprog").hidden=false;$("tbar").value=0;$("tstop").hidden=false;$("make").hidden=true;draftState();const bits=[];
-  try{for(let i=0;i<parts.length;i++){$("tmsg").textContent=parts.length>1?`Speaking part ${i+1} of ${parts.length}`:"Speaking";const a=await ask(ended(spoken(STUDIO?parts[i]:PLAIN(parts[i]))),speed,take,who,STUDIO?tone:"");if(job9!==my)return;bits.push(a);if(i<parts.length-1)bits.push(new Float32Array(SR*.5));$("tbar").value=(i+1)/parts.length}
+  try{for(let i=0;i<parts.length;i++){$("tmsg").textContent=parts.length>1?`Speaking part ${i+1} of ${parts.length}`:"Speaking";const a=await ask(ended(spoken(STUDIO?parts[i]:PLAIN(parts[i]))),speed,take,who,STUDIO?tone:"",()=>job9===my);if(job9!==my)return;bits.push(a);if(i<parts.length-1)bits.push(new Float32Array(SR*.5));$("tbar").value=(i+1)/parts.length}
     let n=0;for(const b of bits)n+=b.length;if(n<100)throw new Error("empty");const all=new Float32Array(n);n=0;for(const b of bits){all.set(b,n);n+=b.length}const p=await polish(all,SR),w=wavHead(p.length),q=new Int16Array(w,44);for(let i=0;i<p.length;i++)q[i]=clamp(p[i],-.99,.99)*32767;
     const name=(PLAIN(X.value).trim().split(/\s+/).slice(0,5).join(" ").replace(/[^\p{L}\p{N} _-]/gu,"").trim()||"speech")+" - "+who;made={wav:new Blob([w],{type:"audio/wav"}),name,mp3:null};if(A.src)URL.revokeObjectURL(A.src);A.src=URL.createObjectURL(made.wav);$("tinfo").textContent=`${who}, ${fmt(p.length/R)}`;$("tout").hidden=false;$("tmsg").textContent=""}
   catch(e){if(job9===my)$("tmsg").textContent=e.message==="empty"?"There is nothing to say in that text.":"That text could not be spoken. Try again, or change the words."}
   finally{if(job9===my){job9=0;tidy()}}};
 const tidy=()=>{$("tprog").hidden=!$("tmsg").textContent;$("tbar").hidden=!job9;$("tstop").hidden=true;$("make").hidden=false;draftState()};new MutationObserver(()=>{$("tbar").hidden=!job9}).observe($("tprog"),{attributes:true});
-$("tstop").onclick=()=>{job9=0;$("tmsg").textContent="";tidy()};
+// Stop also stops the voice that is being made, so the next one starts at once.
+const halt=()=>{job9=0;if(busy?.tts&&W?.cancel){const j=busy;busy=null;W.cancel(j.id);j.no(new Error("stopped"));if(file)pump()}};
+$("tstop").onclick=()=>{halt();$("tmsg").textContent="";tidy()};
 let gone=null;$("tdel").onclick=()=>{A.pause();gone=made;made=null;lastMade="";$("tout").hidden=true;$("tgone").hidden=false};
 $("tundo").onclick=()=>{made=gone;gone=null;$("tgone").hidden=true;$("tout").hidden=!made};
 $("twav").onclick=()=>give(made.name+".wav",made.wav);
-$("tmp3").onclick=async()=>{const m=made,b=$("tmp3");if(!m.mp3){b.disabled=true;b.textContent="Making the MP3";try{const w=new Worker("mix.js"),buf=await m.wav.arrayBuffer();m.mp3=await new Promise((ok,no)=>{w.onerror=()=>no(new Error("worker"));w.onmessage=({data:d})=>d.type==="done"?ok(d.blob):d.type==="error"&&no(new Error(d.m));w.postMessage({mp3:buf},[buf])});w.terminate()}catch(e){$("tmsg").textContent="The MP3 could not be made. Download the WAV instead.";$("tprog").hidden=false}b.disabled=false;b.textContent="Download MP3"}if(m.mp3){window.MP3=m.mp3;give(m.name+".mp3",m.mp3)}};
+$("tmp3").onclick=async()=>{const m=made,b=$("tmp3");if(!m.mp3){b.disabled=true;b.textContent="Making the MP3";try{const w=new Worker("mix.js"),buf=await m.wav.arrayBuffer();try{m.mp3=await new Promise((ok,no)=>{w.onerror=()=>no(new Error("worker"));w.onmessage=({data:d})=>d.type==="done"?ok(d.blob):d.type==="error"&&no(new Error(d.m));w.postMessage({mp3:buf},[buf])})}finally{w.terminate()}}catch(e){$("tmsg").textContent="The MP3 could not be made. Download the WAV instead.";$("tprog").hidden=false}b.disabled=false;b.textContent="Download MP3"}if(m.mp3){window.MP3=m.mp3;give(m.name+".mp3",m.mp3)}};
 A.onplay=()=>pause();
 
 // ---- the home screen and its tools ----
@@ -293,15 +310,15 @@ if(STUDIO)for(const t of document.querySelectorAll(".tones")){const box=$(t.data
 for(const b of document.querySelectorAll(".hearit"))b.onclick=e=>{e.preventDefault();e.stopPropagation();pause();hearVoice(voice).catch(()=>{})};
 // Refresh: gets the newest version if there is one. Scripts, voices and settings are kept; an open video or finished speech is not.
 let sureR=0;$("reload").onclick=async()=>{const t=$("reloadt"),b=$("reload");if((file||made||making)&&!sureR){t.textContent=file?"Close the video and refresh?":"Lose the speech and refresh?";t.className="ask";sureR=setTimeout(()=>{sureR=0;t.textContent="Refresh";t.className=""},5000);return}
-  b.disabled=true;b.className="ghost busy";try{const r=await navigator.serviceWorker?.getRegistration();if(r&&navigator.onLine)await Promise.race([r.update().then(()=>new Promise(k=>setTimeout(k,r.installing||r.waiting?4000:0))),new Promise(k=>setTimeout(k,8000))])}catch(e){}location.reload()};
+  b.disabled=true;b.classList.add("busy");try{const r=await navigator.serviceWorker?.getRegistration();if(r&&navigator.onLine){const now=new Promise(k=>navigator.serviceWorker.addEventListener("controllerchange",k,{once:true}));await Promise.race([r.update().then(()=>r.installing||r.waiting?now:0),new Promise(k=>setTimeout(k,15000))])}}catch(e){}location.reload()};
 $("fixes").value=mem("vo:fix")||"";readFixes();
 let fixWait=0;$("fixes").oninput=()=>{mem("vo:fix",$("fixes").value);readFixes();$("fixm").textContent="";clearTimeout(fixWait);fixWait=setTimeout(()=>{if(file)changed()},900)};
-$("fixtry").onclick=async()=>{readFixes();const f=FIX.at(-1),m=$("fixm");if(!f)return void(m.textContent="Add a word first.");if(!ready)return void(m.textContent="Get the voices first.");m.textContent="Making it";$("fixtry").disabled=true;try{const p=await polish(await ask(`This is how I say ${f[2]}.`,1,1),SR);pause();demo.src=URL.createObjectURL(new Blob([wavOf(p)],{type:"audio/wav"}));demo.play().catch(()=>{});m.textContent=""}catch(e){m.textContent="That could not be spoken."}$("fixtry").disabled=false};
+$("fixtry").onclick=async()=>{readFixes();const f=FIX.at(-1),m=$("fixm");if(!f)return void(m.textContent="Add a word first.");if(!ready)return void(m.textContent="Get the voices first.");m.textContent="Making it";$("fixtry").disabled=true;try{const p=await polish(await ask(`This is how I say ${f[2]}.`,1,1),SR);pause();URL.revokeObjectURL(demo.src);demo.src=URL.createObjectURL(new Blob([wavOf(p)],{type:"audio/wav"}));demo.play().catch(()=>{});m.textContent=""}catch(e){m.textContent="That could not be spoken."}$("fixtry").disabled=false};
 const wavOf=p=>{const w=wavHead(p.length),q=new Int16Array(w,44);for(let i=0;i<p.length;i++)q[i]=clamp(p[i],-.99,.99)*32767;return w};
 const bar=()=>{$("fix-"+view)?.append($("fixbox"));$("fixbox").hidden=!$("fix-"+view);const slot=$("slot-"+(view==="narrate"&&!file?"drop":view));if(slot)slot.append($("voicebar"));$("voicebar").hidden=ready||!slot};
 function go(v){view=v;for(const k of["home","narrate","speech"])$("t-"+k).hidden=k!==v;document.body.classList.toggle("in",v!=="home");$("back").hidden=v==="home";$("other").hidden=!file;if(v!=="narrate")pause();if(v!=="speech")A.pause();demo.pause();if(location.hash.slice(1).split("-")[0]!==v)history.replaceState(null,"","#"+v);bar();draftState();if(v==="narrate"&&file)draw();scrollTo(0,0)}
 const route=()=>{const h=location.hash.slice(1).split("-")[0];const v=["narrate","speech"].includes(h)?h:"home";if(v!==view||v==="home")go(v)};addEventListener("hashchange",route);
 $("go-narrate").onclick=()=>go("narrate");$("go-speech").onclick=()=>go("speech");$("back").onclick=$("brand").onclick=()=>go("home");
 ccState();route();
-window.APP={get cc(){return C},get lines(){return L},get cuts(){return cuts},get text(){return text},set:t=>setText(t),parse};
+window.APP={get busy(){return !!busy},get cc(){return C},get lines(){return L},get cuts(){return cuts},get text(){return text},set:t=>setText(t),parse};
 }

@@ -19,7 +19,7 @@ async function load(gpu){
   const rd=src.pipeThrough(new DecompressionStream("gzip")).getReader(),all=new Uint8Array(I.size),seg=[];let at=0,n=0,k=0,p=0;
   for(const[o,l]of I.regions){seg.push([at,o-at,1]);at=o+l}seg.push([at,I.size-at,1]);for(const b of[1,2,3])for(const[o,l]of I.regions)seg.push([o+b,l/4,4]);
   for(;;){const{done,value}=await rd.read();if(done)break;let v=0;while(v<value.length){while(p===seg[k][1]){k++;p=0}const[o,l,st]=seg[k],m=Math.min(l-p,value.length-v);if(st===1)all.set(value.subarray(v,v+m),o+p);else for(let x=0,y=o+p*4;x<m;x++,y+=4)all[y]=value[v+x];p+=m;v+=m;n+=m}}
-  if(n!==seg.reduce((a,b)=>a+b[1],0))throw new Error("The voice download is incomplete. Reload to try again.");
+  if(n!==seg.reduce((a,b)=>a+b[1],0))throw new Error("The voice download is incomplete. Try again.");
   ort.env.wasm.wasmBinary=await new Response(new Blob([await grab("eng/ort.bin",()=>{})]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
   for(const k in VOICES)styles[k]=new Float32Array(await grab(`model/${VOICES[k]}.bin`,()=>{}));
   postMessage({type:"starting"});
@@ -47,7 +47,8 @@ async function speak({text,voice,speed}){const bits=[];   // "[0.5]" in the text
 function trim(a){let s=0,e=a.length;while(s<e&&Math.abs(a[s])<.004)s++;while(e>s&&Math.abs(a[e-1])<.004)e--;s=Math.max(0,s-480);e=Math.min(a.length,e+1200);const o=a.slice(s,e);for(let i=0;i<240&&i<o.length;i++){o[i]*=i/240;o[o.length-1-i]*=i/240}return o}
 let q=Promise.resolve();
 onmessage=({data:m})=>{q=q.then(async()=>{try{
-  if(m.type==="load"){await load(m.gpu!==false);postMessage({type:"ready",where})}
+  if(m.type==="load"){try{await load(m.gpu!==false)}catch(e){if(/incomplete|decod|decompress|gzip|deflate/i.test(e?.message))await caches.delete("voice-light-1").catch(()=>{});throw e}   // damaged files are not used again
+    postMessage({type:"ready",where})}
   else if(m.type==="sounds")postMessage({type:"sounds",id:m.id,p:await sounds(m.text)});
   else{const t=performance.now(),a=await speak(m);postMessage({type:"audio",id:m.id,a,ms:performance.now()-t},[a.buffer])}
 }catch(e){postMessage({type:"error",id:m.id,m:String(e?.message||e)})}})};

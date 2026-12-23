@@ -1,4 +1,4 @@
-// Background: a faint, slow code rain (cyan and blue glyphs, the odd magenta one). Paused when the tab is hidden, a dialog is open, a video plays or a voice is being made; still if reduced motion is on.
+// Background: a faint, slow code rain (violet and pink glyphs). Paused when the tab is hidden, a dialog is open, a video plays or a voice is being made; still if reduced motion is on.
 (function () {
   const c = document.getElementById("rain"), x = c.getContext("2d");
   const glyphs = "ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜﾝ0123456789ABCDEF<>/{}=+*";
@@ -15,7 +15,8 @@
       if (y > h && Math.random() > .975) drops[i] = 0; else drops[i] += 1;
     }
   }
-  sizeIt(); addEventListener("resize", sizeIt);
+  sizeIt(); let rw = innerWidth, rh = innerHeight; // a phone's address bar sliding away is not a new size
+  addEventListener("resize", () => { if (innerWidth === rw && Math.abs(innerHeight - rh) < 160) return; rw = innerWidth; rh = innerHeight; sizeIt(); });
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) { for (let i = 0; i < 120; i++) frame(); return; }
-  const v = document.getElementById("v"); let last = 0; (function loop(t) { requestAnimationFrame(loop); if (t - last < 95 || document.hidden || document.querySelector("dialog[open]") || window.APP?.busy || (v && !v.paused)) return; last = t; frame(); })(0);
+  const v = document.getElementById("v"); (function loop() { setTimeout(() => requestAnimationFrame(loop), 95); if (document.hidden || document.querySelector("dialog[open]") || window.APP?.busy || (v && !v.paused)) return; frame(); })();
 })();
