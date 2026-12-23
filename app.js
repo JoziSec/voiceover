@@ -142,7 +142,7 @@ function caption(t,l){const g=C.on&&l?.text?CC.timed(l,dur).find(g=>t>=g.s&&t<g.
 function ccState(){$("cc").setAttribute("aria-pressed",C.on);$("ccon").checked=C.on;$("ccopt").hidden=!C.on;$("burn").checked=C.burn;$("ccsize").value=C.size;for(const [id,y] of [["cctop",.1],["ccmid",.5],["ccbot",.9]])$(id).setAttribute("aria-pressed",C.x===.5&&C.y===y);capKey="";tick()}
 const ccSet=o=>{Object.assign(C,o);mem("vo:cc",JSON.stringify(C));ccState()};
 $("cc").onclick=()=>ccSet({on:!C.on});$("ccon").onchange=()=>ccSet({on:$("ccon").checked});$("burn").onchange=()=>ccSet({burn:$("burn").checked});$("ccsize").onchange=()=>ccSet({size:+$("ccsize").value});$("cctop").onclick=()=>ccSet({x:.5,y:.1});$("ccmid").onclick=()=>ccSet({x:.5,y:.5});$("ccbot").onclick=()=>ccSet({x:.5,y:.9});
-{const K=$("cap");let d=null;const at=e=>{const q=K.getBoundingClientRect();return[(e.clientX-q.left)*capK,(e.clientY-q.top)*capK]},over=([x,y])=>capBox&&x>=capBox.x&&x<=capBox.x+capBox.w&&y>=capBox.y&&y<=capBox.y+capBox.h;
+{const K=$("cap");let d=null;const at=e=>{const q=K.getBoundingClientRect();return[(e.clientX-q.left)*K.width/q.width,(e.clientY-q.top)*K.height/q.height]},over=([x,y])=>capBox&&x>=capBox.x&&x<=capBox.x+capBox.w&&y>=capBox.y&&y<=capBox.y+capBox.h;
  K.onpointerdown=e=>{const p=at(e);if(over(p)){d=[p[0]-capBox.x-capBox.w/2,p[1]-capBox.y-capBox.h/2,false];K.setPointerCapture(e.pointerId)}};K.onpointermove=e=>{const p=at(e);K.style.cursor=d||over(p)?"move":"pointer";if(!d)return;d[2]=true;let x=clamp((p[0]-d[0])/K.width,0,1),y=clamp((p[1]-d[1])/K.height,0,1);if(Math.abs(x-.5)<.03)x=.5;Object.assign(C,{x:r2(x),y:r2(y)});capKey="";tick()};
  K.onpointerup=()=>{const was=d;d=null;if(was?.[2])ccSet({});else if(!was)$("play").click()};K.onpointercancel=()=>{d=null}}
 
@@ -165,10 +165,10 @@ function row(l,i){const on=i===sel,r=el("div",{className:`row ${on?"on":""} ${l.
   if(l.bad&&l.pcm){const x=el("div",{className:"rx"}),room=(l.next?.start<l.end?l.next.start:dur)-l.start-.05,f=[1.1,1.2].find(f=>f>l.sp&&l.dur*l.sp/f<=room);if(f&&!l.rec)x.append(btn("Speak faster",()=>edit([[l,{sp:f}]])));if(l.next&&l.end>l.next.start)x.append(btn("Start the next line later",()=>shift(l.next,l.end+.2)));if(x.children.length)r.append(x)}
   return r}
 function drag(b,l,i,px){let x0=0,on=false,to=null;b.onpointerdown=e=>{e.stopPropagation();x0=e.clientX;on=true;to=null;b.setPointerCapture(e.pointerId)};
-  b.onpointermove=e=>{if(!on||Math.abs(e.clientX-x0)<4&&to===null)return;let t=l.start+(e.clientX-x0)/px;for(const s of[V.currentTime,...scenes().slice(1)])if(Math.abs(s-t)*px<7){t=s;break}to=r2(clamp(t,0,dur-.1));b.style.left=to*px+"px";$("now").textContent=fmt(to)};
+  b.onpointermove=e=>{if(!on||Math.abs(e.clientX-x0)<4&&to===null)return;let t=l.start+(e.clientX-x0)/$("tk").getBoundingClientRect().width*dur;for(const s of[V.currentTime,...scenes().slice(1)])if(Math.abs(s-t)*px<7){t=s;break}to=r2(clamp(t,0,dur-.1));b.style.left=to*px+"px";$("now").textContent=fmt(to)};
   b.onpointerup=()=>{if(!on)return;on=false;sel=i;if(to!==null){shift(l,to);seek(to)}else{seek(l.start);draw();$("rx-"+i)?.scrollIntoView({block:"nearest"})}};b.onpointercancel=()=>{on=false;draw()};b.onclick=e=>e.stopPropagation();
   b.onkeydown=e=>{const k={ArrowLeft:-1,ArrowRight:1}[e.key];if(!k)return;e.preventDefault();sel=i;shift(l,l.start+k*(e.shiftKey?1:.1))}}
-$("tk").onclick=e=>seek((e.clientX-$("tk").getBoundingClientRect().left)/$("tk").offsetWidth*dur);$("zoom").oninput=()=>{draw();$("sc").scrollLeft=V.currentTime/dur*$("tk").offsetWidth-$("sc").clientWidth/2};
+$("tk").onclick=e=>seek((e.clientX-$("tk").getBoundingClientRect().left)/$("tk").getBoundingClientRect().width*dur);$("zoom").oninput=()=>{draw();$("sc").scrollLeft=V.currentTime/dur*$("tk").offsetWidth-$("sc").clientWidth/2};
 const levels=()=>{$("duckv").textContent=$("duck").value+"%";$("origv").textContent=$("orig").value+"%"};$("duck").oninput=$("orig").oninput=()=>{levels();tick()};$("duck").onchange=$("orig").onchange=$("cutd").onchange=()=>changed();let ro=0;new ResizeObserver(()=>{cancelAnimationFrame(ro);ro=requestAnimationFrame(draw)}).observe($("sc"));
 
 // ---- your own voice: talk while the video plays silently, so the timing comes from you ----

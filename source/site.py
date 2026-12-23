@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Builds the website: Studio voices on computers, Light voices on phones, works offline. Output: site/"""
 import shutil,os,re,json,glob
+BUILD="2"   # raise this for a change that keeps the version number, so installed apps still update
 R="./voiceover/";S=R+"site/";shutil.rmtree(S,ignore_errors=True);shutil.copytree(R+"app",S)
 h=open(S+"index.html").read();V=re.search(r"Voiceover v(\d+\.\d+\.\d+)\.",h)[1]
 os.makedirs(S+"icons");ICONS="./icons/out/voiceover/"
@@ -17,5 +18,5 @@ shutil.copy(R+"site-src/offline.js",S)
 shutil.copy(R+"site-src/manifest.webmanifest",S)
 open(S+"sitemap.xml","w").write('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://jozisec.github.io/voiceover/</loc></url></urlset>\n')
 core=sorted(os.path.relpath(f,S) for f in glob.glob(S+"**/*",recursive=True) if os.path.isfile(f) and not re.search(r"/model/(?!voice\.json)|/eng/ort|/eng/phonemizer|/eng/ear/|sample\.mp4|/ui/(heart|bella|grace|ruby|nicole|michael|james|puck)\.mp3|webmanifest$|sitemap\.xml$|sw\.js$",f))
-open(S+"sw.js","w").write(open(R+"site-src/sw.js").read().replace("__V__",V).replace("__CORE__",json.dumps(["./"]+core)))
+open(S+"sw.js","w").write(open(R+"site-src/sw.js").read().replace("__V__",V+"-"+BUILD).replace("__CORE__",json.dumps(["./"]+core)))
 print("v"+V,len(core),"core files",sum(os.path.getsize(S+c) for c in core)//1000000,"MB; site",sum(os.path.getsize(f) for f in glob.glob(S+"**/*",recursive=True) if os.path.isfile(f))//1000000,"MB; biggest",max((os.path.getsize(f)//1000000,os.path.relpath(f,S)) for f in glob.glob(S+"**/*",recursive=True) if os.path.isfile(f)))
