@@ -4,7 +4,10 @@ const $=i=>document.getElementById(i),V=$("v"),R=48000,clamp=(x,a,b)=>Math.min(b
 const fmt=t=>`${Math.floor(t/60)}:${(t%60).toFixed(1).padStart(4,"0")}`,el=(t,o={},...k)=>{const e=Object.assign(document.createElement(t),o);e.append(...k);return e};
 const btn=(t,fn,o={})=>{const b=el("button",{type:"button",textContent:t,className:"ghost",...o});b.onclick=fn;return b},mem=(k,v)=>{try{return v===undefined?localStorage[k]:(localStorage[k]=v)}catch(e){}};
 const SPEED={slow:.9,normal:1,fast:1.1,faster:1.2};
-const PHONE=/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)||(/Mac/.test(navigator.platform)&&navigator.maxTouchPoints>1);
+// "Desktop site" makes an Android phone call itself a Linux computer, but it still has a touch screen as its main pointer.
+const PHONE=/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)||(/Mac/.test(navigator.platform)&&navigator.maxTouchPoints>1)||(/Linux/.test(navigator.userAgent)&&navigator.maxTouchPoints>0&&matchMedia("(pointer:coarse)").matches);
+// A phone can't run the Studio voices, so files downloaded for them by mistake (up to 1 GB) are removed.
+if(PHONE&&"caches" in window)for(const n of["jozisec-studio-1","jozisec-ear-1"])caches.delete(n).catch(()=>{});
 // Studio voices need a computer. Phones, and the preview page inside Claude, use the small Light voices.
 const HOSTED=!!window.claude||/claude/.test(location.hostname),STUDIO=!PHONE&&!HOSTED&&!/light/.test(location.hash),SR=STUDIO?Studio.RATE:24000;
 const VOICES=STUDIO?STUDIO_VOICES:[["Heart","warm woman"],["Bella","lively woman"],["Grace","smooth woman"],["Ruby","gentle woman"],["Nicole","soft woman"],["Michael","calm man"],["James","deeper man"],["Puck","upbeat man"]];
@@ -59,8 +62,9 @@ const heard=async({data:m})=>{
   else if(m.type==="audio"){const j=busy;if(j?.id!==m.id)return;if(j.tts){busy=null;j.tts(m.a);if(file)pump();return}if(m.a.length<100)fails.set(j.key,"There is nothing to say here.");else{const p=await polish(m.a,SR);keep(j.key,p);stash("a:"+j.key,Int16Array.from(p,v=>clamp(v,-1,1)*32767))}busy=null;$("job1").textContent="";changed()}
   else if(m.type==="error"){if(busy&&busy.id===m.id&&busy.tts){const j=busy;busy=null;j.no(new Error(m.m))}else if(busy&&busy.id===m.id){fails.set(busy.key,"This line could not be spoken. Try changing the words.");busy=null;$("job1").textContent="";changed()}else if(m.id===undefined)broke(m.m)}};
 // The voices could not start, or stopped. Nothing may keep waiting for them, and the box to start them again comes back.
-function broke(why){const was=ready,j=busy;clearTimeout(slow);ready=false;busy=null;W?.terminate();W=null;delete document.body.dataset.voice;if(j?.tts)j.no(new Error(why));if(waiting)unhold(false);$("job1").textContent="";const g=$("get");g.hidden=false;
-  if(was&&STUDIO){note("The voices stopped","The graphics card stopped answering. Refresh the app to start them again. Your words are kept.");g.textContent="Refresh";g.onclick=()=>location.reload()}else{note("The voices could not start",why);g.textContent="Try again"}bar();draftState();if(file)draw()}
+const CARD=/GPU|VK_|Vulkan|D3D|DXGI|dawn|device (was )?lost|out of memory|allocat/i;
+function broke(why){const was=ready,j=busy,card=STUDIO&&CARD.test(why)&&!/^(This browser|No graphics)/.test(why);clearTimeout(slow);ready=false;busy=null;W?.terminate();W=null;delete document.body.dataset.voice;if(j?.tts)j.no(new Error(why));if(waiting)unhold(false);$("job1").textContent="";const g=$("get");g.hidden=false;
+  if(card||was&&STUDIO){console.warn(why);note(was?"The voices stopped":"The voices could not start",was?"The graphics card stopped answering. Refresh the app to start them again. Your words are kept.":"The graphics card could not run the Studio voices. Close other tabs and games, then refresh. If it keeps happening, this device isn't strong enough for them.");g.textContent="Refresh";g.onclick=()=>location.reload()}else{note("The voices could not start",why);g.textContent="Try again"}bar();draftState();if(file)draw()}
 function begin(){W?.terminate();if(busy?.tts)busy.no(new Error("restart"));busy=null;W=STUDIO?new Studio():new Worker("speak.js");W.onmessage=heard;W.onerror=e=>broke(e.message||"Refresh the app to try again.");W.postMessage({type:"load",gpu:useGpu})}
 const getVoices=()=>{$("get").hidden=true;setTimeout(()=>draftState());navigator.storage?.persist?.().catch(()=>{});note(`${saved?"Starting":"Getting"} the ${KINDV} voices`,saved?"Already on this device":"Starting",0);begin()};$("get").onclick=()=>{mem("vo:tries","0");getVoices()};
 // Voices that are already on this device start by themselves. This only happens when every file is still there, so a big download never starts

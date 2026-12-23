@@ -3,7 +3,10 @@
 {
 const $=i=>document.getElementById(i),app=matchMedia("(display-mode: standalone)").matches||navigator.standalone===true,ua=navigator.userAgent;
 if("serviceWorker" in navigator){let had=!!navigator.serviceWorker.controller,reg=null,last=Date.now();
-  navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).then(r=>{reg=r}).catch(()=>{});
+  navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).then(r=>{reg=r;
+    // An update that was refused (its files were still being published) is tried again after a minute, then after longer and longer waits.
+    let wait=6e4;const mind=w=>w?.addEventListener("statechange",()=>{if(w.state==="activated")w.fine=true;else if(w.state==="redundant"&&!w.fine){setTimeout(()=>r.update().catch(()=>{}),wait);wait=Math.min(wait*2,18e5)}});
+    mind(r.installing);r.addEventListener("updatefound",()=>mind(r.installing))}).catch(()=>{});
   // An installed app can stay open for days, so it also looks for a new version when you come back to it, at most every half hour.
   const look=()=>{if(!reg||document.hidden||!navigator.onLine||Date.now()-last<18e5)return;last=Date.now();reg.update().catch(()=>{})};
   document.addEventListener("visibilitychange",look);addEventListener("online",look);setInterval(look,6e5);
