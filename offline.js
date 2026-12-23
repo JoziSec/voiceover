@@ -7,11 +7,11 @@ if("serviceWorker" in navigator){let had=!!navigator.serviceWorker.controller,re
   // An installed app can stay open for days, so it also looks for a new version when you come back to it, at most every half hour.
   const look=()=>{if(!reg||document.hidden||!navigator.onLine||Date.now()-last<18e5)return;last=Date.now();reg.update().catch(()=>{})};
   document.addEventListener("visibilitychange",look);addEventListener("online",look);setInterval(look,6e5);
-  // The new version is already on this device when this shows. Nothing changes until you press Reload.
+  // The new version is already on this device when this shows. Nothing changes until you press Update.
   navigator.serviceWorker.addEventListener("controllerchange",()=>{if(!had){had=true;return}if($("fresh")||$("reload").disabled)return;
     const d=document.createElement("div"),t=document.createElement("span"),b=document.createElement("button"),x=document.createElement("button");d.id="fresh";d.setAttribute("role","status");
     t.textContent=$("ed").hidden?"A new version is ready.":"A new version is ready. Your script is kept, but the video closes.";
-    b.type=x.type="button";b.className="primary";b.textContent="Reload";b.onclick=()=>location.reload();x.className="ghost";x.textContent="Later";x.onclick=()=>d.remove();d.append(t,b,x);document.body.append(d)})}
+    b.type=x.type="button";b.className="primary";b.textContent="Update";b.onclick=()=>location.reload();x.className="ghost";x.textContent="Later";x.onclick=()=>d.remove();d.append(t,b,x);document.body.append(d)})}
 // The button is always there until the app is installed. If the browser can't do it for us, it says where to find it.
 let ask=null;addEventListener("beforeinstallprompt",e=>{e.preventDefault();ask=e});
 addEventListener("appinstalled",()=>{ask=null;$("instb").hidden=true;$("insts").textContent="Installed. Open it from your apps or home screen."});
