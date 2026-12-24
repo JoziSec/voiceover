@@ -4,7 +4,7 @@ const FILES=(()=>{
 async function words(blob){const b=new Uint8Array(await blob.arrayBuffer());if(b[0]===255&&b[1]===254)return new TextDecoder("utf-16le").decode(b);if(b[0]===254&&b[1]===255)return new TextDecoder("utf-16be").decode(b);
   try{return new TextDecoder("utf-8",{fatal:true}).decode(b)}catch(e){return new TextDecoder("windows-1252").decode(b)}}
 // A subtitle's text as plain words: no colours, no [music], no notes of who is off screen.
-const plain=t=>t.replace(/<[^>]*>/g,"").replace(/\{[^}]*\}/g,"").replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&(?:nbsp|lrm|rlm);/g," ").replace(/\[[^\]]*\]|\([^)]*\)|[\u266a\u266b]/g," ").replace(/(^|\n)\s*[-\u2013\u2014]\s+/g,"$1").replace(/\s+/g," ").trim();
+const plain=t=>t.replace(/<[^>]*>/g,"").replace(/\{[^}]*\}/g,"").replace(/&(?:nbsp|lrm|rlm);/g," ").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&amp;/g,"&").replace(/\[[^\]]*\]|\([^)]*\)|[\u266a\u266b]/g," ").replace(/(^|\n)\s*[-\u2013\u2014]\s+/g,"$1").replace(/\s+/g," ").trim();
 const at=s=>{const m=/(?:(\d+):)?(\d+):(\d+)[.,](\d+)/.exec(s);return m?(+m[1]||0)*3600+ +m[2]*60+ +m[3]+ +("0."+m[4]):NaN};
 /** SRT or VTT: [{s,e,t}], in order. A sentence that was cut over several subtitles becomes one line again, so it is spoken in one go. */
 function subs(raw){const out=[];for(const b of raw.replace(/^\ufeff/,"").replace(/\r\n?/g,"\n").split(/\n\s*\n/)){const l=b.split("\n"),i=l.findIndex(x=>x.includes("-->"));if(i<0)continue;const[a,z]=l[i].split("-->"),s=at(a),e=at(z),t=plain(l.slice(i+1).join("\n"));if(t&&Number.isFinite(s)&&Number.isFinite(e)&&e>=s)out.push({s,e,t})}
