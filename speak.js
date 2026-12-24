@@ -57,7 +57,9 @@ function trim(a){let s=0,e=a.length;while(s<e&&Math.abs(a[s])<.004)s++;while(e>s
 let q=Promise.resolve();
 onmessage=({data:m})=>{q=q.then(async()=>{try{
   if(m.type==="load"){ort.env.wasm.numThreads=self.crossOriginIsolated?Math.max(1,Math.min(m.cores||1,navigator.hardwareConcurrency||1)):1;try{await load(m.gpu!==false)}catch(e){if(/incomplete|decod|decompress|gzip|deflate/i.test(e?.message))await caches.delete("voice-light-1").catch(()=>{});throw e}   // damaged files are not used again
-    postMessage({type:"ready",where,cores:ort.env.wasm.numThreads})}
+    // How long a short phrase takes with this many cores. The second try counts: the first one is still warming up.
+    let ms=0;if(m.time){const k=ids("wˈʌn mˈoːɹ tˈaɪm.");for(let i=0;i<2;i++){const t=performance.now();await run(k,Object.keys(styles)[0],1);ms=performance.now()-t}}
+    postMessage({type:"ready",where,cores:ort.env.wasm.numThreads,ms})}
   else if(m.type==="sounds")postMessage({type:"sounds",id:m.id,p:await sounds(m.text)});
   else{const t=performance.now(),a=await speak(m);postMessage({type:"audio",id:m.id,a,ms:performance.now()-t},[a.buffer])}
 }catch(e){postMessage({type:"error",id:m.id,m:String(e?.message||e)})}})};
