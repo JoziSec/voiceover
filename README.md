@@ -13,7 +13,7 @@ Natural AI voices for your videos and words, running in your own browser. Free, 
 Get the voices first. The app can't speak without them.
 
 - **Computer:** Studio voices, one download of 920 MB. Needs Chrome or Edge and a graphics card.
-- **Phone:** 4 Light voices (Maverick, Savannah, Jeet, Ananya), about 57 MB. Smaller and simpler than the Studio voices, and made to sound like them.
+- **Phone:** 6 Light voices (Maverick, Savannah, Rupert, Imogen, Jeet, Ananya), about 57 MB. Smaller and simpler than the Studio voices, and made to sound like them.
 
 After that it works without internet. Click **Install app** on the home page to open it like a normal app.
 
@@ -27,7 +27,7 @@ Only this site, and the official model pages on Hugging Face to download the voi
 |---|---|
 | ZONOS3-Mini voices and web engine (Zyphra), with our changes in `source/studio-engine.patch` | Apache-2.0 model, MIT engine |
 | Phonon 31M engine for the Light voices (Gradium), unchanged | Apache-2.0 model, MIT or Apache-2.0 engine |
-| The four Light voices, made by us to sound like the Studio voices, see `source/phone-voices` | Apache-2.0 |
+| The six Light voices, made by us to sound like the Studio voices, see `source/phone-voices` | Apache-2.0 |
 | Lachlan, made by us from two voices of Kyutai's [voice donation project](https://huggingface.co/kyutai/tts-voices) | CC0 |
 | FFmpeg (ffmpeg.wasm core) | GPL |
 | ONNX Runtime Web, for the word checker | MIT |

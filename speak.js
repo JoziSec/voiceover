@@ -1,6 +1,6 @@
 // Turns text into speech on this phone. The Light voices. Engine: Phonon 31M by Gradium (Apache-2.0 model, MIT or Apache-2.0 engine).
 // Everything runs here, on the processor. The text and the sound never leave the device.
-const RATE=24000,BOX="voice-light-2",VOICES=["maverick","savannah","jeet","ananya"];
+const RATE=24000,BOX="voice-light-2",VOICES=["maverick","savannah","rupert","imogen","jeet","ananya"];
 let M=null,cores=1,SUMS={};const idx={},stopped=new Set();
 async function grab(url,on=()=>{}){   // kept in the browser after the first time
   let c=null;try{c=await caches.open(BOX);const h=await c.match(url);if(h){const b=await h.arrayBuffer();on(b.byteLength);return b}}catch(e){}
