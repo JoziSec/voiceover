@@ -13,7 +13,7 @@ Natural AI voices for your videos and words, running in your own browser. Free, 
 Get the voices first. The app can't speak without them.
 
 - **Computer:** Studio voices, one download of 920 MB. Needs Chrome or Edge and a graphics card.
-- **Phone:** Light voices, about 75 MB, lower quality.
+- **Phone:** 4 Light voices (Maverick, Savannah, Jeet, Ananya), about 57 MB. Smaller and simpler than the Studio voices, and made to sound like them.
 
 After that it works without internet. Click **Install app** on the home page to open it like a normal app.
 
@@ -26,14 +26,15 @@ Only this site, and the official model pages on Hugging Face to download the voi
 | Part | Licence |
 |---|---|
 | ZONOS3-Mini voices and web engine (Zyphra), with our changes in `source/studio-engine.patch` | Apache-2.0 model, MIT engine |
-| Kokoro-82M Light voices | Apache-2.0 |
+| Phonon 31M engine for the Light voices (Gradium), unchanged | Apache-2.0 model, MIT or Apache-2.0 engine |
+| The four Light voices, made by us to sound like the Studio voices, see `source/phone-voices` | Apache-2.0 |
+| Lachlan, made by us from two voices of Kyutai's [voice donation project](https://huggingface.co/kyutai/tts-voices) | CC0 |
 | FFmpeg (ffmpeg.wasm core) | GPL |
-| phonemizer.js with eSpeak NG | GPL-3.0 |
-| ONNX Runtime Web | MIT |
+| ONNX Runtime Web, for the word checker | MIT |
 | Transformers.js, Whisper tiny | Apache-2.0 |
 | Mediabunny | MPL-2.0 |
 | Orbitron, Exo 2, Share Tech Mono fonts | OFL |
 
-Licence texts are in `source/licenses`. Source for the GPL parts: [ffmpeg.wasm](https://github.com/ffmpegwasm/ffmpeg.wasm) and [phonemizer.js](https://github.com/xenova/phonemizer.js).
+Licence texts are in `source/licenses`. Source for the GPL part: [ffmpeg.wasm](https://github.com/ffmpegwasm/ffmpeg.wasm).
 
 JoziSec Voiceover itself is GPL-3.0, see `LICENSE`.

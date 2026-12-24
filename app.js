@@ -10,14 +10,15 @@ const PHONE=/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)||(/Mac/
 if(PHONE&&"caches" in window)for(const n of["jozisec-studio-1","jozisec-ear-1"])caches.delete(n).catch(()=>{});
 // Studio voices need a computer. Phones, and the preview page inside Claude, use the small Light voices.
 const HOSTED=!!window.claude||/claude/.test(location.hostname),STUDIO=!PHONE&&!HOSTED&&!/light/.test(location.hash),SR=STUDIO?Studio.RATE:24000;
-const VOICES=STUDIO?STUDIO_VOICES:[["Maverick","warm, deep narrator"],["Jeet","Indian man"],["Heart","warm woman"],["Nicole","soft woman"],["James","deeper man"]];
+const VOICES=STUDIO?STUDIO_VOICES:[["Maverick","warm, deep narrator"],["Savannah","American woman"],["Jeet","Indian man"],["Ananya","Indian woman"]];
 let W=null,ready=false,file=null,dur=0,cuts=[],scan=0,tone=STUDIO&&TONES[mem("vo:tone")]?mem("vo:tone"):"",voice=mem("vo:voice")||VOICES[0][0],text="",L=[],sel=-1,past=[],ac=null,nodes=[],result=null;
 const S=$("script"),ctx=()=>ac||(ac=new AudioContext({sampleRate:R}));
 
 // ---- the script ----
 // (5.4) starts at 5.4 s, (1:05) at one minute five, (+0.5) half a second after the line before.
 // Extras after a comma: a voice, slow / fast / faster, or "me 1" for your own recording.
-const NEWNAME=STUDIO?{jett:"Wilder",arjun:"Jeet"}:{puck:"James",michael:"James",bella:"Heart",grace:"Heart",ruby:"Heart"};   // scripts saved with the old names keep working
+if(!STUDIO)for(const[n]of VOICES)VOICE_REV[n]="#p2";   // phone lines made by the older engine are made again
+const NEWNAME=STUDIO?{jett:"Wilder",arjun:"Jeet"}:{arjun:"Jeet",puck:"Maverick",michael:"Maverick",james:"Maverick",heart:"Savannah",nicole:"Savannah",bella:"Savannah",grace:"Savannah",ruby:"Savannah"};   // scripts saved with the old names keep working
 const MARK=/\(\s*(\+?)\s*(?:(\d+):)?(\d+(?:[.,]\d+)?)\s*s?\s*((?:,\s*[A-Za-z][^()]*)?)\)/g;
 function parse(t){const out=[],add=(m,at,ta,tb)=>{const x=t.slice(ta,tb).replace(/\s+/g," ").trim(),l={a:at,b:ta,rel:false,t:0,v:"",sp:1,tk:1,tn:"",rec:"",raw:x,text:PLAIN(x),odd:""};
     if(m){l.rel=!!m[1];l.t=(+m[2]||0)*60+parseFloat(m[3].replace(",","."));for(const w of m[4].split(",").map(w=>w.trim()).filter(Boolean)){const v=VOICES.find(v=>v[0].toLowerCase()===(NEWNAME[w.toLowerCase()]||w).toLowerCase()),r=/^me\s*(\d+)$/i.exec(w),k=/^take\s*(\d{1,3})$/i.exec(w);if(v)l.v=v[0];else if(SPEED[w.toLowerCase()])l.sp=SPEED[w.toLowerCase()];else if(r)l.rec="me "+r[1];else if(k)l.tk=Math.max(1,+k[1]);else if(w.toLowerCase()==="plain"||TONES[w.toLowerCase()]&&!TONES[w.toLowerCase()].word)l.tn=w.toLowerCase();else l.odd=w}}
@@ -29,7 +30,7 @@ const spoken=t=>{for(const[,re,to]of FIX)t=t.replace(re,()=>to);return t};
 const bufs=new Map(),recs=new Map(),fails=new Map();   // finished voices by what they say, own recordings by name, lines that failed
 const toneOf=l=>STUDIO?(l.tn==="plain"?"":l.tn||tone):"";
 const guess=l=>Math.max(.5,l.text.length/15/l.sp);
-function plan(){let e=0;L=parse(text);for(const l of L){l.key=l.rec?"":[(l.v||voice)+(STUDIO&&VOICE_REV[l.v||voice]||""),l.sp,spoken(STUDIO?l.raw:l.text),...(l.tk>1?[l.tk]:[]),...(STUDIO&&l.raw!==l.text?["~2"]:[]),...(toneOf(l)?["~2"+toneOf(l)]:[])].join("|");l.pcm=l.rec?recs.get(l.rec):bufs.get(l.key);l.dur=l.pcm?l.pcm.length/R:guess(l);l.start=r2(l.rel?e+l.t:l.t);e=l.end=l.start+l.dur}
+function plan(){let e=0;L=parse(text);for(const l of L){l.key=l.rec?"":[(l.v||voice)+(VOICE_REV[l.v||voice]||""),l.sp,spoken(STUDIO?l.raw:l.text),...(l.tk>1?[l.tk]:[]),...(STUDIO&&l.raw!==l.text?["~2"]:[]),...(toneOf(l)?["~2"+toneOf(l)]:[])].join("|");l.pcm=l.rec?recs.get(l.rec):bufs.get(l.key);l.dur=l.pcm?l.pcm.length/R:guess(l);l.start=r2(l.rel?e+l.t:l.t);e=l.end=l.start+l.dur}
   const o=[...L].sort((a,b)=>a.start-b.start);o.forEach((l,i)=>{l.next=o[i+1];l.bad=l.start>=dur?"This time is after the end of the video.":l.next&&l.end>l.next.start+.03?`Still talking when the next line starts (${(l.end-l.next.start).toFixed(1)} s too long).`:l.end>dur+.05?`Runs ${(l.end-dur).toFixed(1)} s past the end of the video.`:l.odd?`"${l.odd}" is not a voice or a speed.`:l.rec&&!l.pcm?"This recording is not on this device.":fails.get(l.key)||""})}
 const tag=l=>`(${l.rel?"+":""}${r2(l.t)}${l.v?", "+l.v:""}${l.sp!==1?", "+Object.keys(SPEED).find(k=>SPEED[k]===l.sp):""}${l.tn?", "+l.tn:""}${l.tk>1?", take "+l.tk:""}${l.rec?", "+l.rec:""})`;
 // Change the bracket of one or more lines, last one first so positions stay right.
@@ -51,7 +52,7 @@ S.onblur=()=>{caret=S.selectionStart;lastKey=0;if(!typing)pump()};$("stamp").onc
 S.onclick=()=>{const i=L.findLastIndex(l=>S.selectionStart>=l.a);if(i!==sel){sel=i;draw()}};
 
 // ---- AI voices ----
-let trying=0,times={},busy=null,slow=0,useGpu=false,jobs=0;const KINDV=STUDIO?"Studio":"Light",SIZE=STUDIO?920:75;
+let trying=0,times={},busy=null,slow=0,useGpu=false,jobs=0;const KINDV=STUDIO?"Studio":"Light",SIZE=STUDIO?920:60;
 // "Offline" is only said once the voices are on this device, because the first download needs the internet.
 const badge=on=>{$("chipt").textContent=(on?"OFFLINE \u00b7 ":"")+"ON THIS DEVICE";$("first").hidden=on};badge(mem("voices")==="1");
 const note=(t,s,p)=>{$("vt").textContent=t;$("vs").textContent=s;$("vp").hidden=p===undefined;if(p!==undefined)$("vp").value=p};
@@ -71,7 +72,7 @@ const heard=async({data:m})=>{
 const CARD=/GPU|VK_|Vulkan|D3D|DXGI|dawn|device (was )?lost|out of memory|allocat/i;
 function broke(why){const was=ready,j=busy,card=STUDIO&&CARD.test(why)&&!/^(This browser|No graphics)/.test(why);clearTimeout(slow);ready=false;busy=null;W?.terminate();W=null;delete document.body.dataset.voice;if(j?.tts)j.no(new Error(why));if(waiting)unhold(false);$("job1").textContent="";const g=$("get");g.hidden=false;
   if(card||was&&STUDIO){console.warn(why);note(was?"The voices stopped":"The voices could not start",was?"The graphics card stopped answering. Refresh the app to start them again. Your words are kept.":"The graphics card could not run the Studio voices. Close other tabs and games, then refresh. If it keeps happening, this device isn't strong enough for them.");g.textContent="Refresh";g.onclick=()=>location.reload()}else{note("The voices could not start",why);g.textContent="Try again"}bar();draftState();if(file)draw()}
-function begin(){W?.terminate();if(busy?.tts)busy.no(new Error("restart"));busy=null;W=STUDIO?new Studio():new Worker("speak.js");W.onmessage=heard;W.onerror=e=>broke(e.message||"Refresh the app to try again.");W.postMessage({type:"load",gpu:useGpu,cores:mem("vo:one")==="1"?1:trying||+mem("vo:cores")||4,time:!STUDIO&&!!trying})}
+function begin(){W?.terminate();if(busy?.tts)busy.no(new Error("restart"));busy=null;W=STUDIO?new Studio():new Worker("speak.js",{type:"module"});if(!STUDIO){const w=W;w.cancel=id=>w.postMessage({type:"cancel",id})}W.onmessage=heard;W.onerror=e=>broke(e.message||"Refresh the app to try again.");W.postMessage({type:"load",gpu:useGpu,cores:mem("vo:one")==="1"?1:trying||+mem("vo:cores")||4,time:!STUDIO&&!!trying})}
 const getVoices=()=>{if(!STUDIO&&typeof crossOriginIsolated!=="undefined"&&crossOriginIsolated&&!mem("vo:cores")&&mem("vo:one")!=="1"&&navigator.hardwareConcurrency>2){trying=4;times={}}$("get").hidden=true;setTimeout(()=>draftState());navigator.storage?.persist?.().catch(()=>{});note(`${saved?"Starting":"Getting"} the ${KINDV} voices`,saved?"Already on this device":"Starting",0);begin()};// The very first visit of a phone can only use one core. Loading the page once more, before the voices, gives it all of them.
 const again=()=>{try{if(!/Android/i.test(navigator.userAgent)||crossOriginIsolated||!navigator.serviceWorker?.controller||file||made||sessionStorage["vo:again"])return false;sessionStorage["vo:again"]="1";location.reload();return true}catch(e){return false}};
 $("get").onclick=()=>{mem("vo:tries","0");if(!again())getVoices()};
@@ -80,9 +81,9 @@ try{if(sessionStorage["vo:again"]==="1"){sessionStorage["vo:again"]="2";setTimeo
 // without asking, and not after two starts in a row that never finished (a phone short of memory closes the page).
 let saved=false;
 const onDevice=async()=>{try{if(STUDIO){const c=await caches.open("jozisec-studio-1"),k=(await c.keys()).map(q=>q.url),want=Object.keys(await(await fetch("eng/studio/sums.json")).json());return want.every(n=>k.some(u=>u.endsWith("/"+n)))}
-  const c=await caches.open("voice-light-1"),n=(await(await fetch("model/voice.json")).json()).parts,u=["eng/ort.bin"];for(let i=0;i<n;i++)u.push(`model/light-${String(i).padStart(2,"0")}.bin`);for(const x of u)if(!await c.match(x))return false;return true}catch(e){return false}};
+  const c=await caches.open("voice-light-2"),n=(await(await fetch("model/voice.json")).json()).parts,u=["model/words.bin","model/config.bin"];for(let i=0;i<n;i++)u.push(`model/phone-${String(i).padStart(2,"0")}.bin`);for(const x of u)if(!await c.match(x))return false;return true}catch(e){return false}};
 async function wake(){if(ready||W||mem("voices")!=="1")return;
-  if(!await onDevice()){if(!W&&!ready){badge(false);note(`Get the ${KINDV} voices again`,`Your browser removed the saved voices, which it can do when storage is low. One download of about ${SIZE} MB.`)}return}
+  if(!await onDevice()){const old=!STUDIO&&await caches.has("voice-light-1").catch(()=>false);if(!W&&!ready){badge(false);old?note("New voices are here","Faster and better than the ones on your phone. One download of about "+SIZE+" MB, and the old ones are removed."):note(`Get the ${KINDV} voices again`,`Your browser removed the saved voices, which it can do when storage is low. One download of about ${SIZE} MB.`)}return}
   if(ready||W)return;saved=true;const n=+mem("vo:tries")||0;if(n>1){note(`Start the ${KINDV} voices`,"They are saved on this device. No download needed.");$("get").textContent="Start voices";return}
   mem("vo:tries",String(n+1));getVoices()}
 note(`Start here: get the ${KINDV} voices`,STUDIO?"The app can't speak until you do this. It is one download of 920 MB, and after that it works without internet.":`The app can't speak until you do this. About ${SIZE} MB, once. `+(PHONE?"Your phone uses the Light voices. For Studio quality, open JoziSec Voiceover on a computer.":"This preview uses the Light voices. The computer version has Studio quality."));$("get").textContent=`Get ${KINDV} voices`;document.body.classList.add(STUDIO?"studio":"light");
@@ -121,7 +122,7 @@ let MINE=[];try{MINE=STUDIO?JSON.parse(mem("vo:mine")||"[]"):[]}catch(e){}
 // A cloned voice carries a mark of its own, so a new voice with an old name never brings back the old voice's lines.
 const markOf=t=>{let h=5381;for(let i=0;i<t.length;i++)h=(h*33^t.charCodeAt(i))>>>0;return"#"+h.toString(36)};
 for(const m of MINE){Studio.mine[m.n]={emb:m.emb};VOICE_REV[m.n]=markOf(m.emb);VOICES.push([m.n,"your voice"])}
-const keepMine=()=>mem("vo:mine",JSON.stringify(MINE)),hearVoice=async n=>{if(!Studio.mine?.[n]){demo.src=`ui/${!STUDIO&&/^(Maverick|Jeet)$/.test(n)?"phone-":""}${n.toLowerCase()}.mp3`;return demo.play().catch(()=>{})}if(!ready)return;const p=await polish(await ask("Hi. This is how your next video could sound.",1,1,n),SR);URL.revokeObjectURL(demo.src);demo.src=URL.createObjectURL(new Blob([wavOf(p)],{type:"audio/wav"}));demo.play().catch(()=>{})};
+const keepMine=()=>mem("vo:mine",JSON.stringify(MINE)),hearVoice=async n=>{if(!Studio.mine?.[n]){demo.src=`ui/${STUDIO?"":"phone-"}${n.toLowerCase()}.mp3`;return demo.play().catch(()=>{})}if(!ready)return;const p=await polish(await ask("Hi. This is how your next video could sound.",1,1,n),SR);URL.revokeObjectURL(demo.src);demo.src=URL.createObjectURL(new Blob([wavOf(p)],{type:"audio/wav"}));demo.play().catch(()=>{})};
 function grid(){for(const p of document.querySelectorAll(".voices"))p.replaceChildren(...VOICES.map(([n,d])=>{const b=btn("",()=>{voice=n;mem("vo:voice",n);pause();hearVoice(n).catch?.(()=>{});chips();ahead();if(file)changed()},{className:"vc"});b.dataset.v=n;b.append(el("b",{textContent:n}),el("span",{textContent:d}));if(!MINE.some(m=>m.n===n))return b;
     const x=btn("\u00d7",()=>{if(x.dataset.sure!=="1"){x.dataset.sure="1";x.textContent="Delete?";x.style.cssText="width:auto;padding:0 10px;border-radius:15px;font-size:13px";setTimeout(()=>grid(),4000);return}MINE=MINE.filter(m=>m.n!==n);delete Studio.mine[n];forget("a:"+n+"#").then(()=>forget("a:"+n+"|"));VOICES.splice(VOICES.findIndex(v=>v[0]===n),1);keepMine();if(voice===n){voice=VOICES[0][0];mem("vo:voice",voice)}grid();if(file)changed()},{className:"ghost vx",title:"Delete this voice"});x.setAttribute("aria-label",`Delete the voice ${n}`);return el("div",{className:"vw"},b,x)}),...(STUDIO?[btn("+ Clone a voice",()=>openClone(),{className:"ghost cv"})]:[]));chips()}
 const chips=()=>{document.querySelectorAll(".vc").forEach(b=>b.setAttribute("aria-pressed",b.dataset.v===voice));document.querySelectorAll(".cur").forEach(c=>c.textContent=voice)};voice=NEWNAME[voice.toLowerCase()]||voice;if(!VOICES.some(v=>v[0]===voice))voice=VOICES[0][0];grid();
