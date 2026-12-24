@@ -7,7 +7,7 @@ const SPEED={slow:.9,normal:1,fast:1.1,faster:1.2};
 // "Desktop site" makes an Android phone call itself a Linux computer, but it still has a touch screen as its main pointer.
 const PHONE=/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)||(/Mac/.test(navigator.platform)&&navigator.maxTouchPoints>1)||(/Linux/.test(navigator.userAgent)&&navigator.maxTouchPoints>0&&matchMedia("(pointer:coarse)").matches);
 // A phone can't run the Studio voices, so files downloaded for them by mistake (up to 1 GB) are removed.
-if(PHONE&&"caches" in window)for(const n of["jozisec-studio-1","jozisec-ear-1"])caches.delete(n).catch(()=>{});
+if("caches" in window)for(const n of[...(PHONE?["jozisec-studio-1"]:[]),"jozisec-ear-1"])caches.delete(n).catch(()=>{});
 // Studio voices need a computer. Phones, and the preview page inside Claude, use the small Light voices.
 const HOSTED=!!window.claude||/claude/.test(location.hostname),STUDIO=!PHONE&&!HOSTED&&!/light/.test(location.hash),SR=STUDIO?Studio.RATE:24000;
 const VOICES=STUDIO?STUDIO_VOICES:[["Maverick","warm, deep narrator"],["Savannah","American woman"],["Rupert","British man"],["Imogen","British woman"],["Jeet","Indian man"],["Ananya","Indian woman"]];
@@ -220,19 +220,19 @@ let take=null,recLine=null;const tell=(t,s)=>{$("rt").textContent=t;$("rs").text
 if(STUDIO)$("rec").textContent="Record or clone my voice";$("rec").onclick=()=>STUDIO?$("whose").showModal():record(null);
 $("wrec").onclick=()=>{$("whose").close();record(null)};$("wclone").onclick=()=>{$("whose").close();openClone()};
 for(const b of document.querySelectorAll("[data-shut]"))b.onclick=()=>b.closest("dialog").close();
-// Cloning: a clip, the permission sentence, a tick, then the voice.
-let clip=null,permit=null,which="",tape=null,making=false;
-const cloneState=()=>{$("cgo").disabled=making||!clip||!$("cok").checked||(!$("cperm").hidden&&!permit)};
-function openClone(){pause();$("cread").textContent=CLONE.READ;$("csay").textContent=CLONE.SAYIT;clip=permit=null;$("cgot").textContent=$("pgot").textContent=$("cmsg").textContent="";$("cperm").hidden=$("cplay").hidden=true;$("cok").checked=false;$("cname").value="";if(!ready)$("cmsg").textContent="Get the Studio voices first. Cloning uses them.";cloneState();$("clone").showModal()}
-const gotClip=(k,b,t)=>{if(k==="c"){clip=b;permit=null;$("cperm").hidden=true;$("pgot").textContent="";$("cgot").textContent=t;URL.revokeObjectURL($("cplay").src);$("cplay").src=URL.createObjectURL(b);$("cplay").hidden=false}else{permit=b;$("pgot").textContent=t}$("cmsg").textContent="";cloneState()};
-$("cfile").onclick=()=>{which="c";$("cin").click()};$("pfile").onclick=()=>{which="p";$("cin").click()};$("cin").onchange=e=>{const f=e.target.files[0];e.target.value="";if(f)gotClip(which,f,f.name.slice(0,40))};$("cok").onchange=cloneState;
+// Cloning: a clip, a tick, then the voice.
+let clip=null,which="",tape=null,making=false;
+const cloneState=()=>{$("cgo").disabled=making||!clip||!$("cok").checked};
+function openClone(){pause();clip=null;$("cgot").textContent=$("cmsg").textContent="";$("cplay").hidden=true;$("cok").checked=false;$("cname").value="";if(!ready)$("cmsg").textContent="Get the Studio voices first. Cloning uses them.";cloneState();$("clone").showModal()}
+const gotClip=(k,b,t)=>{clip=b;$("cgot").textContent=t;URL.revokeObjectURL($("cplay").src);$("cplay").src=URL.createObjectURL(b);$("cplay").hidden=false;$("cmsg").textContent="";cloneState()};
+$("cfile").onclick=()=>{which="c";$("cin").click()};$("cin").onchange=e=>{const f=e.target.files[0];e.target.value="";if(f)gotClip(which,f,f.name.slice(0,40))};$("cok").onchange=cloneState;
 async function tapeIt(k,b,label){if(tape){tape.stop();return}let st;try{st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:true,autoGainControl:true}})}catch(e){$("cmsg").textContent="The microphone isn't available. Allow it, or upload a clip.";return}
   const bits=[],mr=tape=new MediaRecorder(st),t0=performance.now(),iv=setInterval(()=>{const s=(performance.now()-t0)/1000;b.textContent=`Stop (${s.toFixed(0)} s)`;if(s>=60)mr.state==="recording"&&mr.stop()},200);b.textContent="Stop (0 s)";mr.ondataavailable=e=>e.data.size&&bits.push(e.data);
   mr.onstop=()=>{clearInterval(iv);st.getTracks().forEach(t=>t.stop());tape=null;b.textContent=label;if($("clone").open)gotClip(k,new Blob(bits,{type:mr.mimeType}),"Recorded")};mr.start()}
-$("crec").onclick=()=>tapeIt("c",$("crec"),"Record again");$("prec").onclick=()=>tapeIt("p",$("prec"),"Record again");$("clone").onclose=()=>{tape?.stop();$("cplay").pause()};
+$("crec").onclick=()=>tapeIt("c",$("crec"),"Record again");$("clone").onclose=()=>{tape?.stop();$("cplay").pause()};
 $("cgo").onclick=async()=>{const m=$("cmsg"),n=($("cname").value.trim()||"My voice").replace(/\s+/g," ");if(!/^[A-Za-z][A-Za-z0-9 ]{0,19}$/.test(n))return void(m.textContent="Use letters and numbers for the name, starting with a letter.");if(VOICES.some(v=>v[0].toLowerCase()===n.toLowerCase())||SPEED[n.toLowerCase()]||TONES[n.toLowerCase()]||/^(me|take) ?\d+$|^plain$/i.test(n))return void(m.textContent="That name is taken. Choose another one.");
-  if(!ready)return void(m.textContent="Get the Studio voices first. Cloning uses them.");making=true;cloneState();try{const v=await CLONE.make(W,clip,permit,t=>{m.textContent=t});MINE.push({n,emb:v.emb});VOICE_REV[n]=markOf(v.emb);keepMine();Studio.mine[n]=v;VOICES.push([n,"your voice"]);voice=n;mem("vo:voice",n);grid();$("clone").close();if(file)changed();hearVoice(n).catch(()=>{})}
-  catch(e){m.textContent=e.message;if(e.need){$("cperm").hidden=false;if(permit){permit=null;$("pgot").textContent=""}}}making=false;cloneState()};
+  if(!ready)return void(m.textContent="Get the Studio voices first. Cloning uses them.");making=true;cloneState();try{const v=await CLONE.make(W,clip,t=>{m.textContent=t});MINE.push({n,emb:v.emb});VOICE_REV[n]=markOf(v.emb);keepMine();Studio.mine[n]=v;VOICES.push([n,"your voice"]);voice=n;mem("vo:voice",n);grid();$("clone").close();if(file)changed();hearVoice(n).catch(()=>{})}
+  catch(e){m.textContent=e.message;}making=false;cloneState()};
 async function record(l){if(take)return;recLine=l;pause();ctx().resume();const t0=l?l.start:r2(V.currentTime);let st=null;$("recbox").hidden=false;$("rstop").disabled=true;$("rtext").textContent=l?.text||"";$("rtext").hidden=!l?.text;$("rcancel").textContent="Cancel";tell("Allow the microphone","Your recording stays on this device.");
   const T=take={stop:false},close=()=>{st?.getTracks().forEach(t=>t.stop());V.pause();V.muted=false;if(take===T)take=null};
   $("rcancel").onclick=()=>{T.stop=true;if(T.mr?.state==="recording")T.mr.stop();$("recbox").hidden=true;close()};
