@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Builds the website: Studio voices on computers, Light voices on phones, works offline. Output: site/"""
 import shutil,os,re,json,glob,hashlib
-BUILD="16"   # raise this for a change that keeps the version number, so installed apps still update
+BUILD="17"   # raise this for a change that keeps the version number, so installed apps still update
 R="./voiceover/";S=R+"site/";shutil.rmtree(S,ignore_errors=True);shutil.copytree(R+"app",S)
 h=open(S+"index.html").read();V=re.search(r"Voiceover v(\d+\.\d+\.\d+)\.",h)[1]
 os.makedirs(S+"icons");ICONS="./icons/out/voiceover/"
