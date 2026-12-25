@@ -18,21 +18,26 @@ const KIND=[[/location|gps|xyz/i,"Location"],[/make$|model$|device|android|manuf
 const details=(info,own)=>{const s=new Set();for(const l of info.split("\n")){const m=/^\s{4,}([\w.\-]+(?: [\w.\-]+)?)\s*: (.+)$/.exec(l);if(!m||/^(major_brand|minor_version|compatible_brands|handler_name|vendor_id|language|duration|Metadata|Stream|Side data|cpb|displaymatrix)/i.test(m[1]))continue;if(own&&/^Lav[fc]/.test(m[2]))continue;const k=KIND.find(k=>k[0].test(m[1]));if(k)s.add(k[1])}
   if(/Stream #.*: Data:/.test(info))s.add("Extra data tracks");if(/Chapter #/.test(info))s.add("Chapters");return[...s]};
 const probe=f=>{ff("-i",f);return log.join("\n")};
-onmessage=async({data:{file,wav,duck,level,spans,dur,clean,pic,mp3}})=>{try{
+onmessage=async({data:{file,wav,duck,level,spans,dur,clean,pic,mp3,pcm}})=>{try{
   await boot();
-  if(mp3){F.FS.writeFile("/n.wav",new Uint8Array(mp3));if(ff("-i","/n.wav","-c:a","libmp3lame","-b:a","192k","-map_metadata","-1","-fflags","+bitexact","-y","/o.mp3")!==0)throw new Error("The MP3 could not be made.");const o=F.FS.readFile("/o.mp3");return postMessage({type:"done",blob:new Blob([o],{type:"audio/mpeg"})})}
+  // The sound of a video or recording as plain samples, starting exactly where the picture starts.
+  if(pcm){try{F.FS.mkdir("/in")}catch(e){}F.FS.mount(F.FS.filesystems.WORKERFS,{blobs:[{name:"v",data:file}]},"/in");const info=probe("/in/v"),t=/Duration: (\d+):(\d+):([\d.]+)/.exec(info),len=t?+t[1]*3600+ +t[2]*60+ +t[3]:0,video=/Stream #.*Video:/.test(info)&&!/attached pic/.test(info);
+    if(!/Stream #.*Audio:/.test(info))throw new Error(video?"This video has no sound.":"This file could not be opened. Try a video, or an MP3, M4A, WAV or OGG.");if(len>pcm)return postMessage({type:"long",len});
+    const take=pieces("/s.raw");F.setProgress(({time})=>postMessage({type:"progress",v:len?Math.min(1,time/1e6/len):0}));
+    if(ff("-i","/in/v","-map","0:a:0","-vn","-af","aresample=48000:async=1:first_pts=0","-ac","2","-f","s16le","-y","/s.raw")!==0)throw new Error("The sound in this file could not be opened.");return postMessage({type:"done",blob:take("application/octet-stream"),len,video})}
+  if(mp3){const big=mp3 instanceof Blob;if(big){F.FS.mkdir("/m");F.FS.mount(F.FS.filesystems.WORKERFS,{blobs:[{name:"n",data:mp3}]},"/m");F.setProgress(({time})=>postMessage({type:"progress",v:Math.min(1,time/1e6/dur)}))}else F.FS.writeFile("/n.wav",new Uint8Array(mp3));if(ff("-i",big?"/m/n":"/n.wav","-c:a","libmp3lame","-b:a","192k","-map_metadata","-1","-fflags","+bitexact","-y","/o.mp3")!==0)throw new Error("The MP3 could not be made.");const o=F.FS.readFile("/o.mp3");return postMessage({type:"done",blob:new Blob([o],{type:"audio/mpeg"})})}
   try{F.FS.mkdir("/in")}catch(e){}
-  F.FS.mount(F.FS.filesystems.WORKERFS,{blobs:[{name:"v",data:file},...(pic?[{name:"p",data:pic}]:[])]},"/in");
+  F.FS.mount(F.FS.filesystems.WORKERFS,{blobs:[{name:"v",data:file},...(pic?[{name:"p",data:pic}]:[]),...(wav instanceof Blob?[{name:"n",data:wav}]:[])]},"/in");
   try{
     const info=probe("/in/v"),v=/Video: (\w+)/.exec(info)?.[1],hasA=/Stream #.*Audio:/.test(info),web=/Input #0, matroska,webm/.test(info)&&/^(vp8|vp9|av1)$/.test(v);
     if(!v)throw new Error("This video's format isn't supported. Try an MP4, MOV or WebM file.");
     const out=web?"/o.webm":"/o.mp4",take=pieces(out);let a;
     F.setProgress(({time})=>postMessage({type:"progress",v:Math.min(1,time/1e6/dur)}));
-    if(wav){F.FS.writeFile("/n.wav",new Uint8Array(wav));
+    if(wav){if(!(wav instanceof Blob))F.FS.writeFile("/n.wav",new Uint8Array(wav));
       // while the narrator talks the original sound drops to `duck`, easing in and out
       const e=spans.map(([s,t])=>`clip(min((t-${(s-.3).toFixed(3)})/.3\\,(${(t+.4).toFixed(3)}-t)/.4)\\,0\\,1)`).join("+")||"0",
         g=hasA&&level>0?`[0:a:0]aresample=48000,aformat=channel_layouts=stereo,volume=eval=frame:volume='${level}*(1-${(1-duck).toFixed(3)}*min(1\\,${e}))'[o];[1:a]aformat=channel_layouts=stereo[n];[o][n]amix=inputs=2:duration=longest:normalize=0,alimiter=limit=0.89:level=false[a]`:"[1:a]aformat=channel_layouts=stereo[a]";
-      a=["-i","/n.wav",...(pic?["-i","/in/p"]:[]),"-filter_complex",g,"-map",pic?"2:v:0":"0:v:0","-map","[a]","-c:v","copy","-c:a",...(web?["libopus","-b:a","160k"]:["aac","-b:a","192k"]),"-ar","48000","-t",String(dur)]
+      a=["-i",wav instanceof Blob?"/in/n":"/n.wav",...(pic?["-i","/in/p"]:[]),"-filter_complex",g,"-map",pic?"2:v:0":"0:v:0","-map","[a]","-c:v","copy","-c:a",...(web?["libopus","-b:a","160k"]:["aac","-b:a","192k"]),"-ar","48000","-t",String(dur)]
     }else a=[...(pic?["-i","/in/p"]:[]),"-map",pic?"1:v:0":"0:v:0","-map","0:a:0?","-c","copy"];
     const r=ff("-i","/in/v",...a,...(clean?["-map_metadata","-1","-map_chapters","-1","-fflags","+bitexact","-flags:v","+bitexact","-flags:a","+bitexact"]:["-map_metadata","0"]),...(web?[]:[...(v==="hevc"&&!pic?["-tag:v","hvc1"]:[]),"-movflags",clean?"+faststart":"+faststart+use_metadata_tags"]),"-y",out);
     if(r!==0)throw new Error("The video could not be saved: "+(log.filter(l=>/error|invalid|could not/i.test(l)).pop()||"unknown reason"));

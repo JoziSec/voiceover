@@ -1,0 +1,69 @@
+--- a/src/generic/mmm.rs
++++ b/src/generic/mmm.rs
+@@ -167,6 +167,31 @@
+                     FusedKerSpec::AddMatMul { k, pa, pb, .. } => {
+                         let a = pa as *const TA;
+                         let b = pb as *const TB;
++                        #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
++                        if TA::datum_type() == DatumType::F32
++                            && TB::datum_type() == DatumType::F32
++                            && TI::datum_type() == DatumType::F32
++                        {
++                            // JoziSec: the same sums with the browser's four-at-a-time instructions
++                            use std::arch::wasm32::*;
++                            let (a, b) = (a as *const f32, b as *const f32);
++                            let p = ab.as_mut_ptr() as *mut v128;
++                            let (mut s0, mut s1, mut s2, mut s3) = (v128_load(p), v128_load(p.add(1)), v128_load(p.add(2)), v128_load(p.add(3)));
++                            for i in 0..k {
++                                let av = v128_load(a.add(4 * i) as _);
++                                let bv = v128_load(b.add(4 * i) as _);
++                                s0 = f32x4_add(s0, f32x4_mul(i32x4_shuffle::<0, 0, 0, 0>(av, av), bv));
++                                s1 = f32x4_add(s1, f32x4_mul(i32x4_shuffle::<1, 1, 1, 1>(av, av), bv));
++                                s2 = f32x4_add(s2, f32x4_mul(i32x4_shuffle::<2, 2, 2, 2>(av, av), bv));
++                                s3 = f32x4_add(s3, f32x4_mul(i32x4_shuffle::<3, 3, 3, 3>(av, av), bv));
++                            }
++                            v128_store(p, s0);
++                            v128_store(p.add(1), s1);
++                            v128_store(p.add(2), s2);
++                            v128_store(p.add(3), s3);
++                            pnl = pnl.add(1);
++                            continue;
++                        }
+                         for i in 0..k {
+                             let a = std::slice::from_raw_parts(a.offset(4 * i as isize), 4);
+                             let b = std::slice::from_raw_parts(b.offset(4 * i as isize), 4);
+@@ -325,6 +350,34 @@
+                     FusedKerSpec::AddMatMul { k, pa, pb, .. } => {
+                         let a = pa as *const TA;
+                         let b = pb as *const TB;
++                        #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
++                        if TA::datum_type() == DatumType::F32
++                            && TB::datum_type() == DatumType::F32
++                            && TI::datum_type() == DatumType::F32
++                        {
++                            // JoziSec: the same sums with the browser's four-at-a-time instructions
++                            use std::arch::wasm32::*;
++                            let (a, b) = (a as *const f32, b as *const f32);
++                            let p = ab.as_mut_ptr() as *mut v128;
++                            let mut s = [v128_load(p), f32x4_splat(0.), f32x4_splat(0.), f32x4_splat(0.)];
++                            let mut i = 0;
++                            while i + 4 <= k {
++                                let bv = v128_load(b.add(i) as _);
++                                let a = a.add(4 * i);
++                                s[0] = f32x4_add(s[0], f32x4_mul(v128_load(a as _), i32x4_shuffle::<0, 0, 0, 0>(bv, bv)));
++                                s[1] = f32x4_add(s[1], f32x4_mul(v128_load(a.add(4) as _), i32x4_shuffle::<1, 1, 1, 1>(bv, bv)));
++                                s[2] = f32x4_add(s[2], f32x4_mul(v128_load(a.add(8) as _), i32x4_shuffle::<2, 2, 2, 2>(bv, bv)));
++                                s[3] = f32x4_add(s[3], f32x4_mul(v128_load(a.add(12) as _), i32x4_shuffle::<3, 3, 3, 3>(bv, bv)));
++                                i += 4;
++                            }
++                            while i < k {
++                                s[0] = f32x4_add(s[0], f32x4_mul(v128_load(a.add(4 * i) as _), v128_load32_splat(b.add(i) as _)));
++                                i += 1;
++                            }
++                            v128_store(p, f32x4_add(f32x4_add(s[0], s[1]), f32x4_add(s[2], s[3])));
++                            pnl = pnl.add(1);
++                            continue;
++                        }
+                         for i in 0..k {
+                             let a = std::slice::from_raw_parts(a.offset(4 * i as isize), 4);
+                             let b = *b.add(i);

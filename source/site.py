@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Builds the website: Studio voices on computers, Light voices on phones, works offline. Output: site/"""
 import shutil,os,re,json,glob,hashlib
-BUILD="18"   # raise this for a change that keeps the version number, so installed apps still update
+BUILD="19"   # raise this for a change that keeps the version number, so installed apps still update
 R="./voiceover/";S=R+"site/";shutil.rmtree(S,ignore_errors=True);shutil.copytree(R+"app",S)
 h=open(S+"index.html").read();V=re.search(r"Voiceover v(\d+\.\d+\.\d+)\.",h)[1]
 os.makedirs(S+"icons");ICONS="./icons/out/voiceover/"
@@ -19,7 +19,7 @@ open(S+"sitemap.xml","w").write('<?xml version="1.0" encoding="UTF-8"?>\n<urlset
 files=sorted(os.path.relpath(f,S) for f in glob.glob(S+"**/*",recursive=True) if os.path.isfile(f))
 total=lambda L:sum(os.path.getsize(S+f) for f in L)//1000000
 skip=re.compile(r"manifest\.webmanifest$|sitemap\.xml$|model/(?!voice\.json)")   # the Light voice files are kept by the app itself
-lazy=re.compile(r"^eng/phonon/|^sample\.mp4|^ui/phone-|^music/.*mp3")
+lazy=re.compile(r"^eng/phonon/|^eng/clean/|^sample\.mp4|^ui/phone-|^music/.*mp3")
 mark=lambda L:json.dumps({f:hashlib.sha256(open(S+f,"rb").read()).hexdigest()[:32] for f in L},separators=(",",":"))
 core=[f for f in files if not skip.search(f) and not lazy.search(f)];rest=[f for f in files if lazy.search(f)]
 open(S+"sw.js","w").write(open(R+"site-src/sw.js").read().replace("__V__",V+"-"+BUILD).replace("__CORE__",mark(core)).replace("__REST__",mark(rest)))

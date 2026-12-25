@@ -349,10 +349,10 @@ async function feed(){const l=LV;if(!l?.on||l.feeding)return;l.feeding=true;try{
 function liveDone(){const l=LV;if(!l?.on)return liveOff();l.last=true;LV=null;const c=l.ctx;l.vol.gain.setTargetAtTime(0,c.currentTime,.03);setTimeout(()=>c.close().catch(()=>{}),c.state==="running"?200:0)}
 $("tlive").onclick=()=>{const l=LV;if(!l)return;if(!l.want){l.want=true;l.ctx=new AudioContext();l.vol=l.ctx.createGain();l.vol.connect(l.ctx.destination);pause();liveTry()}else if(l.on)l.ctx.state==="suspended"?l.ctx.resume().then(liveText):l.ctx.suspend().then(liveText);liveText()};
 // ---- phone: the screen stays on while something is being made or saved, and only then ----
-let lock=null;if(PHONE&&navigator.wakeLock)setInterval(async()=>{const need=!document.hidden&&!!(job9||M||busy||W&&!ready);if(need&&!lock)try{lock=await navigator.wakeLock.request("screen");lock.onrelease=()=>{lock=null}}catch(e){lock=null}else if(!need&&lock){const k=lock;lock=null;k.release().catch(()=>{})}},1500);
+let lock=null;if(PHONE&&navigator.wakeLock)setInterval(async()=>{const need=!document.hidden&&!!(job9||M||busy||SOUND?.busy()||W&&!ready);if(need&&!lock)try{lock=await navigator.wakeLock.request("screen");lock.onrelease=()=>{lock=null}}catch(e){lock=null}else if(!need&&lock){const k=lock;lock=null;k.release().catch(()=>{})}},1500);
 
 // ---- the home screen and its tools ----
-let view="home";
+let view="home",SOUND=null;
 // ---- tones: for everything, for a line, or for the words you select ----
 const L9=/[\p{L}\p{N}]/u,W9=/[\p{L}\p{N}'\u2019-]/u;let lastTone=null;   // the words that got the last tone, so a second choice changes the same words
 function toneAt(box,word){const v=box.value;let a=box.selectionStart,b=box.selectionEnd;const T=[...v.matchAll(TAG)].map(m=>[m.index,m.index+m[0].length,m[1].toLowerCase()]);
@@ -377,7 +377,7 @@ if(STUDIO)for(const t of document.querySelectorAll(".tones")){const box=$(t.data
   all.append(...[["","No tone"],...Object.entries(TONES).filter(([,o])=>!o.word).map(([k,o])=>[k,o.label])].map(([value,textContent])=>el("option",{value,textContent})));all.value=tone;all.onchange=()=>{tone=all.value;mem("vo:tone",tone);document.querySelectorAll(".alltone").forEach(x=>x.value=tone);if(file)changed()}}
 for(const b of document.querySelectorAll(".hearit"))b.onclick=e=>{e.preventDefault();e.stopPropagation();pause();hearVoice(voice).catch(()=>{})};
 // Refresh: gets the newest version if there is one. Scripts, voices and settings are kept; an open video or finished speech is not.
-let sureR=0;$("reload").onclick=async()=>{const t=$("reloadt"),b=$("reload");if((file||made||making)&&!sureR){t.textContent=file?"Close the video and refresh?":"Lose the speech and refresh?";t.className="ask";sureR=setTimeout(()=>{sureR=0;t.textContent="Refresh";t.className=""},5000);return}
+let sureR=0;$("reload").onclick=async()=>{const t=$("reloadt"),b=$("reload");if((file||made||making||SOUND?.open())&&!sureR){t.textContent=SOUND?.open()&&!file&&!made?"Close the sound and refresh?":file?"Close the video and refresh?":"Lose the speech and refresh?";t.className="ask";sureR=setTimeout(()=>{sureR=0;t.textContent="Refresh";t.className=""},5000);return}
   b.disabled=true;b.classList.add("busy");try{const r=await navigator.serviceWorker?.getRegistration();if(r&&navigator.onLine){const now=new Promise(k=>navigator.serviceWorker.addEventListener("controllerchange",k,{once:true}));await Promise.race([r.update().then(()=>r.installing||r.waiting?now:0),new Promise(k=>setTimeout(k,15000))])}}catch(e){}location.reload()};
 // Fixes from before each voice had its own were used by every voice, so every voice keeps them.
 {const o=mem("vo:fix");if(o){for(const[n]of VOICES)FIXES[n]??=o;keepFixes();mem("vo:fix","")}showFixes()}
@@ -387,15 +387,16 @@ $("fixall").onclick=()=>{const mine=(FIXES[voice]||"").split("\n").filter(l=>FIX
 $("fixtry").onclick=async()=>{const f=rules(voice).at(-1),m=$("fixm");if(!f)return void(m.textContent="Add a word first.");if(!ready)return void(m.textContent="Get the voices first.");m.textContent="Making it";$("fixtry").disabled=true;try{const p=await polish(await ask(`This is how I say ${f[2]}.`,1,1),SR);pause();URL.revokeObjectURL(demo.src);demo.src=URL.createObjectURL(new Blob([wavOf(p)],{type:"audio/wav"}));demo.play().catch(()=>{});m.textContent=""}catch(e){m.textContent="That could not be spoken."}$("fixtry").disabled=false};
 const wavOf=p=>{const w=wavHead(p.length),q=new Int16Array(w,44);for(let i=0;i<p.length;i++)q[i]=clamp(p[i],-.99,.99)*32767;return w};
 const bar=()=>{for(const[b,k]of[["fixbox","fix-"],["musbox","mus-"]]){$(k+view)?.append($(b));$(b).hidden=!$(k+view)}demo.pause();const slot=$("slot-"+(view==="narrate"&&!file?"drop":view));if(slot)slot.append($("voicebar"));$("voicebar").hidden=ready||!slot};
-function go(v){view=v;for(const k of["home","narrate","speech","help"])$("t-"+k).hidden=k!==v;document.body.classList.toggle("in",v!=="home");$("back").hidden=v==="home";$("other").hidden=!file;if(v!=="narrate")pause();if(v!=="speech"){A.pause();if(LV?.on)LV.ctx.suspend().then(liveText)}demo.pause();if(location.hash.slice(1).split("-")[0]!==v)v==="home"?history.replaceState(null,"","#home"):history.pushState({tool:1},"","#"+v);bar();draftState();if(v==="narrate"&&file)draw();scrollTo(0,0)}
-const route=()=>{const h=location.hash.slice(1).split("-")[0];const v=["narrate","speech","help"].includes(h)?h:"home";if(v!==view||v==="home")go(v)};$("go-help").onclick=()=>go("help");for(const b of document.querySelectorAll("#t-help [data-go]"))b.onclick=()=>go(b.dataset.go);
+function go(v){view=v;for(const k of["home","narrate","speech","sound","help"])$("t-"+k).hidden=k!==v;document.body.classList.toggle("in",v!=="home");$("back").hidden=v==="home";$("other").hidden=!file;if(v!=="narrate")pause();if(v!=="sound")SOUND?.hush();if(v!=="speech"){A.pause();if(LV?.on)LV.ctx.suspend().then(liveText)}demo.pause();if(location.hash.slice(1).split("-")[0]!==v)v==="home"?history.replaceState(null,"","#home"):history.pushState({tool:1},"","#"+v);bar();draftState();if(v==="narrate"&&file)draw();scrollTo(0,0)}
+const route=()=>{const h=location.hash.slice(1).split("-")[0];const v=["narrate","speech","sound","help"].includes(h)?h:"home";if(v!==view||v==="home")go(v)};$("go-help").onclick=()=>go("help");for(const b of document.querySelectorAll("#t-help [data-go]"))b.onclick=()=>go(b.dataset.go);
 addEventListener("hashchange",route);addEventListener("popstate",route);
 // The phone's Back button: from a tool to the home screen, and only from there out of the app. Opened straight into a tool: home is put behind it.
-if(/^#(narrate|speech|help)/.test(location.hash)&&!history.state?.tool){const h=location.hash;history.replaceState(null,"","#home");history.pushState({tool:1},"",h)}
+if(/^#(narrate|speech|sound|help)/.test(location.hash)&&!history.state?.tool){const h=location.hash;history.replaceState(null,"","#home");history.pushState({tool:1},"",h)}
 const home=()=>history.state?.tool?history.back():go("home");
 // Back closes an open box first. A video that is still being saved is not thrown away by it.
 if(PHONE&&window.CloseWatcher)for(const[id,no]of[["job",()=>$("jclose").textContent==="Cancel"?false:($("jclose").click(),true)],["recbox",()=>($("rcancel").click(),true)]]){let w=null;const arm=()=>{const open=!$(id).hidden;if(open&&!w){w=new CloseWatcher();w.onclose=()=>{w=null;if(!no()){$("js").textContent="Still saving. Tap Cancel if you want to stop it.";arm()}}}else if(!open&&w){const k=w;w=null;k.onclose=null;k.destroy()}};new MutationObserver(arm).observe($(id),{attributes:true,attributeFilter:["hidden"]})}
-$("go-narrate").onclick=()=>go("narrate");$("go-speech").onclick=()=>go("speech");$("back").onclick=$("brand").onclick=()=>home();
+SOUND=makeSound({$,PHONE,R,give,wavHead,clamp,home:()=>view});
+$("go-narrate").onclick=()=>go("narrate");$("go-speech").onclick=()=>go("speech");$("go-sound").onclick=()=>go("sound");$("back").onclick=$("brand").onclick=()=>home();
 // ---- background music, for both tools ----
 let mus="",own=null;$("musv").value=mem("vo:musv")||50;const musNote=t=>{$("musm").textContent=t||"It gets quieter by itself while the voice talks."};
 async function musicLoop(){if(!mus)return null;try{return await MUSIC.load(mus,mus==="own"?own:null,R,loud)}catch(e){const was=mus;pickMusic("");musNote(was==="own"?"That music file could not be opened. Try an MP3, M4A or WAV of at least 5 seconds.":"The music could not be downloaded. Check your connection and try again.");return null}}

@@ -2,6 +2,8 @@
 // For an update worth telling about: put a new entry on top, its id is the build number. Small fixes get no entry, so nothing opens.
 "use strict";
 {const NEWS=[
+{id:19,items:[
+["Clean up sound","A new tool on the first screen. It takes the noise out of a video or recording and evens out the volume. Compare before and after, then save."]]},
 {id:16,items:[
 ["Open a document","Text to speech can read a Word, text or subtitle file. No more copy and paste."],
 ["More than one voice","Give each paragraph its own voice. Good for stories and podcasts."],

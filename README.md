@@ -16,7 +16,12 @@ Natural AI voices for your videos and words, running in your own browser. Free, 
 - Write the script with times, like `(5.4) Hello`, or open an `.srt` or `.vtt` subtitle file and the lines and times are filled in.
 - Record your own voice for a line, add captions, and save. Hidden details such as location and phone model are taken out. Your original file is not changed.
 
-**In both**
+**Clean up sound**
+- Open a video or recording. The app takes out steady noise such as a fan, traffic, wind or hiss, and makes quiet and loud parts more even. The picture is copied as it is.
+- Compare before and after while it plays, and choose Light, Medium, Strong or Volume only.
+- It doesn't need the voices, only one download of 11 MB. Up to 20 minutes on a phone and 60 on a computer. It can't properly fix a strong echo, distorted sound or other people talking.
+
+**In Text to speech and Narrate a video**
 - **Background music:** 12 free tracks, or your own file. It gets quieter while the voice talks.
 - **Fix how a word is said:** every voice has its own list, for names and places.
 
@@ -28,7 +33,7 @@ Natural AI voices for your videos and words, running in your own browser. Free, 
 
 ## Before you start
 
-Get the voices first. The app can't speak without them.
+Get the voices first. The app can't speak without them. (Clean up sound works without them.)
 
 - **Computer:** Studio voices, one download of 920 MB. Needs Chrome or Edge and a graphics card.
 - **Phone:** 6 Light voices (Maverick, Savannah, Rupert, Imogen, Jeet, Ananya), about 57 MB. Smaller and simpler than the Studio voices, and made to sound like them.
@@ -48,6 +53,7 @@ Only this site, and the official model pages on Hugging Face to download the voi
 | The six Light voices, made by us to sound like the Studio voices, see `source/phone-voices` | Apache-2.0 |
 | Lachlan, made by us from two voices of Kyutai's [voice donation project](https://huggingface.co/kyutai/tts-voices) | CC0 |
 | 12 music tracks by Kevin MacLeod and Bryan Teoh, published as CC0 on FreePD.com (now closed). Shortened to two minutes and made equally loud, see `music/list.json` | CC0 |
+| DeepFilterNet3 by Hendrik Schröter, the noise cleaner. Built by us for browsers, see `source/noise-cleaner` | MIT or Apache-2.0 |
 | FFmpeg (ffmpeg.wasm core) | GPL |
 | Mediabunny | MPL-2.0 |
 | Orbitron, Exo 2, Share Tech Mono fonts | OFL |
