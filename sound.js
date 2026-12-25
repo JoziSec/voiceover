@@ -65,7 +65,7 @@ async function make(){if(!S||working)return;const id=run,s=S,key=how;working=tru
   finally{if(!dead(id)){say("");working=false;ready();draw()}}}
 // Choose first, then clean. The button goes away when the result is what is chosen.
 const lit=()=>{for(const b of $("show").querySelectorAll("[data-how]"))b.setAttribute("aria-pressed",String(b.dataset.how===how));$("ssays").textContent=SAYS[how]};
-const ready=()=>{const d=!!S?.out&&S.made===how;$("sgo").hidden=working||d;$("sgo").textContent=how==="volume"?"Even out the volume":S?.out?"Clean again on "+how[0].toUpperCase()+how.slice(1):"Clean the sound";$("sdone").hidden=working||!d;for(const b of $("show").querySelectorAll("[data-how]"))b.disabled=working};
+const ready=()=>{const d=!!S?.out&&S.made===how;$("sgo").hidden=working||d;$("smus").hidden=working||d||how==="volume";$("sgo").textContent=how==="volume"?"Even out the volume":S?.out?"Clean again on "+how[0].toUpperCase()+how.slice(1):"Clean the sound";$("sdone").hidden=working||!d;for(const b of $("show").querySelectorAll("[data-how]"))b.disabled=working};
 for(const b of $("show").querySelectorAll("[data-how]"))b.onclick=()=>{how=b.dataset.how;mem("vo:clean",how);note("");lit();ready()};lit();$("sgo").onclick=make;
 // ---- saving ----
 const base=()=>S.file.name.replace(/\.[^.]*$/,"").replace(/[^\p{L}\p{N} ._-]/gu,"")||"sound";
