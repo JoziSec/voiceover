@@ -24,7 +24,7 @@ class Meter{constructor(){this.l=kfilter();this.r=kfilter();this.p=[];this.s=0;t
   add(l,r){const a=this.l(l),b=this.r(r);this.s+=a*a+b*b;if(++this.n===HOP){this.p.push(this.s/HOP);this.s=this.n=0}}
   blocks(){const p=this.p,o=[];for(let i=0;i+3<p.length;i++)o.push((p[i]+p[i+1]+p[i+2]+p[i+3])/4);return o}
   loud(){let b=this.blocks().filter(p=>dB(p)>-70);if(!b.length)return-70;const m=b.reduce((x,y)=>x+y,0)/b.length;b=b.filter(p=>dB(p)>dB(m)-10);return dB(b.reduce((x,y)=>x+y,0)/b.length)}}
-const BIT=10*R,rest=()=>new Promise(k=>setTimeout(k));
+const BIT=10*R;
 // First look at the sound: how loud it is, and whether one side is (nearly) silent or the two sides cancel each other out.
 async function scan({pcm:b,total}){const m=new Meter();let L=0,Q=0,M=0,peak=0;for(let a=0;a<total;a+=BIT){const q=await pcm(b,a,Math.min(total,a+BIT));for(let i=0;i<q.length;i+=2){const l=q[i]/32768,r=q[i+1]/32768;m.add(l,r);L+=l*l;Q+=r*r;M+=(l+r)*(l+r)/4;const p=Math.max(Math.abs(l),Math.abs(r));if(p>peak)peak=p}}
   const most=Math.max(L,Q),mix=M<most*.4?(L>=Q?[1,0]:[0,1]):[.5,.5];return{loud:m.loud(),peak,mix}}
@@ -55,8 +55,28 @@ async function finish({pcm:b,clean,total,keep,gain,mix,target}){
     out=new Blob(parts);now=mm.loud();if(Math.abs(now-target)<.7||up>=30)break;up=Math.min(30,up+target-now)}
   return{pcm:out,loud:now,before:all,range:[Math.min(...g),Math.max(...g)]}}
 
+// ---- reading the sound: Mediabunny takes only the sound out of the file and the device's own decoder opens it, so a big video is not read as a whole ----
+const track=async f=>{const B=await import(new URL("eng/mediabunny.mjs",self.location.href).href),i=new B.Input({source:new B.BlobSource(f),formats:B.ALL_FORMATS}),a=await i.getPrimaryAudioTrack(),v=await i.getPrimaryVideoTrack();return{B,i,a,v}};
+async function info(f){const{i,a,v}=await track(f);return{audio:!!a,video:!!v,len:await i.computeDuration()}}
+// 44100 and other rates to 48000, with a sharp filter so nothing is lost or added.
+function resampler(from){let g=(a,b)=>b?g(b,a%b):a;const d=g(R,from),L=R/d,M=from/d;if(L>640)throw new Error("rate");const T=24,c=Math.min(1,R/from)*.97,tab=new Float32Array(L*T*2);
+  for(let p=0;p<L;p++){let sum=0;for(let k=0;k<2*T;k++){const x=k-T+1-p/L,w=.5+.5*Math.cos(Math.PI*x/(T+1)),y=(x?Math.sin(Math.PI*c*x)/(Math.PI*x):c)*w;tab[p*2*T+k]=y;sum+=y}for(let k=0;k<2*T;k++)tab[p*2*T+k]/=sum}
+  let buf=new Float32Array(T-1),n=0;return x=>{const b=new Float32Array(buf.length+x.length);b.set(buf);b.set(x,buf.length);const o=[];let at=Math.floor(n/L);while(at+2*T<=b.length){const p=n%L*2*T;let s=0;for(let k=0;k<2*T;k++)s+=b[at+k]*tab[p+k];o.push(s);n+=M;at=Math.floor(n/L)}buf=b.slice(at);n-=at*L;return Float32Array.from(o)}}
+async function read(f,most){const{B,i,a,v}=await track(f);if(!a)return{none:true,video:!!v};const len=await i.computeDuration();if(len>most)return{long:true,len};if(!(await a.canDecode()))throw new Error("decoder");
+  const zero=Math.max(0,Math.min(await a.getFirstTimestamp(),v?await v.getFirstTimestamp():1e9)),parts=[],put=q=>{if(q.length)parts.push(new Blob([q]))};let at=0,rate=0,rs=null,bufs=[],have=0,inAt=0;
+  const flush=()=>{const q=new Int16Array(have);let o=0;for(const b of bufs){q.set(b,o);o+=b.length}put(q);bufs=[];have=0};
+  const out=(l,r)=>{const q=new Int16Array(l.length*2);for(let k=0;k<l.length;k++){q[2*k]=Math.max(-32768,Math.min(32767,Math.round(l[k]*32768)));q[2*k+1]=Math.max(-32768,Math.min(32767,Math.round(r[k]*32768)))}bufs.push(q);have+=q.length;at+=l.length;if(have>BIT)flush()};
+  let told=0;for await(const s of new B.AudioSampleSink(a).samples()){try{const ch=s.numberOfChannels;if(ch>2)throw new Error("channels");if(!rate){rate=s.sampleRate;if(rate!==R)rs=[resampler(rate),resampler(rate)]}else if(rate!==s.sampleRate)throw new Error("rate");
+      const n=s.numberOfFrames,L=new Float32Array(n),Q=ch>1?new Float32Array(n):L;s.copyTo(L,{format:"f32-planar",planeIndex:0});if(ch>1)s.copyTo(Q,{format:"f32-planar",planeIndex:1});
+      let from=0,l=L,r=Q;const gap=Math.round((s.timestamp-zero)*rate)-inAt;   // sound before the start is dropped, a hole is filled with silence
+      if(inAt===0&&gap<0)from=Math.min(n,-gap);else if(gap>rate*.02){const z=new Float32Array(gap);inAt+=gap;rs?out(rs[0](z),rs[1](z)):out(z,z)}if(from){l=L.subarray(from);r=Q.subarray(from)}if(!l.length)continue;inAt+=l.length;rs?out(rs[0](l),rs[1](l)):out(l,r);
+      if(s.timestamp-told>2){told=s.timestamp;postMessage({type:"part",v:len?Math.min(1,told/len):0})}}finally{s.close()}}
+  if(rs){const z=new Float32Array(64);out(rs[0](z),rs[1](z))}flush();if(!at)throw new Error("empty");return{blob:new Blob(parts),len:len-zero,video:!!v}}
+
 onmessage=async({data:d})=>{try{
   if(d.type==="fetch"){let a=[0,1],b=[0,1];const say=()=>postMessage({type:"get",v:(a[0]+b[0])/Math.max(1,a[1]+b[1])}),[w,m]=await Promise.all([get("eng/clean/engine.bin",(x,n)=>{a=[x,n];say()}).then(unzip),get("eng/clean/model.bin",(x,n)=>{b=[x,n];say()}).then(r=>r.arrayBuffer())]);postMessage({type:"ready",mod:await WebAssembly.compile(w),model:m})}
+  else if(d.type==="info")postMessage({type:"info",...await info(d.file)});
+  else if(d.type==="read")postMessage({type:"read",...await read(d.file,d.most)});
   else if(d.type==="boot"){await boot(d.mod,d.model);postMessage({type:"up"})}
   else if(d.type==="noise"){const o=await noise(d);postMessage({type:"piece",from:d.from,to:d.to,o},[o])}
   else if(d.type==="scan")postMessage({type:"scan",...await scan(d)});
