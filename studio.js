@@ -29,7 +29,7 @@ class Studio{
       const[whole,marks]=Studio.runs(seg[i],tone);let from=0;for(const p of Studio.cut(whole)){const at=whole.indexOf(p,from);from=at+p.length;const tn=marks.filter(([a,b])=>b>at&&a<from).map(([a,b,t])=>[Math.max(a,at)-at,Math.min(b,from)-at,t]);if(!/[\p{L}\p{N}]/u.test(p))continue;let best=null;
         // A take that is far too short or too long for its words went wrong: do it again.
         for(let k=0;k<3;k++){const a=Studio.trim(await this.one(p,voice,speed,take*10+k,tn)),s=a.length/R,n=p.length/14/(speed||1);if(!best||Math.abs(Math.log(s/n))<Math.abs(Math.log(best.length/R/n)))best=a;if(s>n*.5&&s<n*(tn.length?2.8:2.2)+1)break}
-        if(last)bits.push(quiet(.28));bits.push(best);last=true}}
+        if(last)bits.push(quiet(.28));bits.push(tn.some(x=>x[2]==="whisper")&&!(tn.length===1&&tn[0][0]===0&&tn[0][1]>=p.length)?best:Studio.wake(best));last=true}}
     let n=0;for(const b of bits)n+=b.length;const a=new Float32Array(n);n=0;for(const b of bits){a.set(b,n);n+=b.length}return a}
   // "{happy: Hello} there" becomes the plain words to say and the places where the tone applies.
   static runs(t,tone){let s="";const m=[];const add=(x,k)=>{x=SAY(x);if(!x)return;if(s&&!/^[,.!?;:]/.test(x))s+=" ";const a=s.length;s+=x;if(TONES[k])m.push([a,s.length,k])};let at=0;for(const q of t.matchAll(TAG)){add(t.slice(at,q.index),tone);add(q[2],q[1].toLowerCase());at=q.index+q[0].length}add(t.slice(at),tone);
@@ -41,6 +41,15 @@ class Studio{
   // The same numbers as a small .npy file, the form the engine reads back.
   static file(v){const h="{'descr': '<f4', 'fortran_order': False, 'shape': (192,), }".padEnd(117)+"\n",u=new Uint8Array(128+768);u.set([0x93,78,85,77,80,89,1,0,118,0]);for(let i=0;i<118;i++)u[10+i]=h.charCodeAt(i);u.set(new Uint8Array(v.buffer,v.byteOffset,768),128);return btoa(String.fromCharCode(...u))}
   static cut(t){const o=[];let c="";for(const s of t.match(/[^.!?]+(?:[.!?]+["')]*\s*|$)/g)||[]){if(c&&c.length+s.length>420){o.push(c.trim());c=""}c+=s;while(c.length>600){let i=c.lastIndexOf(", ",560);if(i<200)i=c.lastIndexOf(" ",560);if(i<1)i=560;o.push(c.slice(0,i+1).trim());c=c.slice(i+1)}}if(c.trim())o.push(c.trim());return o}
+  // The engine warms up: the first words of a part can be much quieter than the rest, most of all with a tone. This finds a weak start and lifts it to the level
+  // the voice reaches by itself. From there on nothing is touched, so loud and soft words keep their difference.
+  static wake(a){const R=Studio.RATE,k=Math.round(R*.02),n=Math.floor(a.length/k);if(n<25)return a;const e=new Float64Array(n);let top=0;for(let i=0;i<n;i++){let s=0;for(let j=i*k;j<(i+1)*k;j++)s+=a[j]*a[j];e[i]=s/k;if(e[i]>top)top=e[i]}
+    // How loud the talking is around each moment; pauses don't count.
+    const W=20,L=new Float64Array(n).fill(NaN),dB=x=>10*Math.log10(x+1e-12);for(let i=0;i<n;i++){let s=0,w=0;for(let j=Math.max(0,i-W);j<=Math.min(n-1,i+W);j++)if(e[j]>top*.0012){const h=1+Math.cos(Math.PI*(j-i)/(W+1));s+=e[j]*h;w+=h}if(w>3)L[i]=dB(s/w)}
+    const said=[...L].filter(x=>!Number.isNaN(x)).sort((x,y)=>x-y);if(said.length<15)return a;const goal=said[Math.floor(said.length*.6)]-1;
+    let end=0,run=0;const most=Math.min(n,250);for(;end<most;end++){if(L[end]>=goal){if(++run>=12)break}else if(!Number.isNaN(L[end]))run=0}end-=run>=12?11:0;if(end<3)return a;
+    const g=new Float64Array(n);let last=0;for(let i=end-1;i>=0;i--){if(!Number.isNaN(L[i]))last=Math.max(0,Math.min(12,goal-L[i]));g[i]=last}
+    const m=g.map((_,i)=>{let s=0,c=0;for(let j=Math.max(0,i-6);j<=Math.min(n-1,i+6);j++){s+=g[j];c++}return s/c}),o=new Float32Array(a);for(let i=0;i<Math.min(o.length,(end+8)*k);i++){const x=i/k-.5,j=Math.max(0,Math.floor(x)),f=Math.max(0,x-j),v=o[i]*10**((m[Math.min(n-1,j)]*(1-f)+m[Math.min(n-1,j+1)]*f)/20),q=Math.abs(v);o[i]=q<.8?v:Math.sign(v)*(.8+.18*Math.tanh((q-.8)/.18))}return o}
   static trim(a){const R=Studio.RATE;let s=0,e=a.length;while(s<e&&Math.abs(a[s])<.004)s++;while(e>s&&Math.abs(a[e-1])<.004)e--;s=Math.max(0,s-Math.round(R*.02));e=Math.min(a.length,e+Math.round(R*.06));const o=a.slice(s,e),f=Math.round(R*.01);for(let i=0;i<f&&i<o.length;i++){o[i]*=i/f;o[o.length-1-i]*=i/f}return o}
 }
 Studio.RATE=44100;Studio.mine={};

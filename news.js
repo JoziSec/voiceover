@@ -1,7 +1,10 @@
 // What is new. Opens once after an update, only for people who used the app before. "What's new" at the bottom opens it again.
-// For an update worth telling about: put a new entry on top, its id is the build number. Small fixes get no entry, so nothing opens.
+// For an update worth telling about: put a new entry on top, its id is the build number. A fix that people would notice can have one too. Small ones get no entry, so nothing opens.
 "use strict";
 {const NEWS=[
+{id:22,items:[
+["Fixed: quiet starts","On computers, the first words of a paragraph could be too quiet, as if the voice faded in. Now they start at full strength. Paragraphs with different voices or tones also match in loudness. Speech you already made needs to be made again."],
+["Fixed: Clean up sound","Big videos open much faster, and nothing starts until you choose how much to clean."]]},
 {id:19,items:[
 ["Clean up sound","A new tool on the first screen. It takes the noise out of a video or recording and evens out the volume. Compare before and after, then save."]]},
 {id:16,items:[
